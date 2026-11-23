@@ -1,0 +1,32 @@
+# Development services for the Holbæk Marina app.
+#
+#   docker compose up -d     # start Postgres in the background (survives reboots)
+#   docker compose down      # stop it (data is kept in the `pgdata` volume)
+#
+# The Wasp app itself runs outside Docker in dev (`npm run dev:tunnel` in app/)
+# for fast reloads. A production compose (db + server + Caddy) gets added for
+# the EU VPS deployment and reuses this db service definition.
+name: holbaek-marina
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      # Dev-only credentials. Production uses secrets from an env file.
+      POSTGRES_USER: marina
+      POSTGRES_PASSWORD: marina_dev
+      POSTGRES_DB: marina
+    ports:
+      # 5433 so it never clashes with `wasp db start` or a system Postgres on 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marina -d marina"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

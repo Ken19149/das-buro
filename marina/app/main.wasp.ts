@@ -1,0 +1,44 @@
+import { app, page, route } from "@wasp.sh/spec";
+
+import { App } from "./src/client/App" with { type: "ref" };
+import { NotFoundPage } from "./src/client/components/NotFoundPage" with { type: "ref" };
+import {
+  clientEnvValidationSchema,
+  serverEnvValidationSchema,
+} from "./src/env" with { type: "ref" };
+import { LandingPage } from "./src/landing-page/LandingPage" with { type: "ref" };
+import { seedDevData } from "./src/server/scripts/dbSeeds" with { type: "ref" };
+
+import { adminSpec } from "./src/admin/admin.wasp";
+import { authConfig, authSpec } from "./src/auth/auth.wasp";
+import { head } from "./src/client/head.wasp";
+import { emailSender } from "./src/server/emailSender.wasp";
+import { userSpec } from "./src/user/user.wasp";
+
+export default app({
+  name: "HolbaekMarina",
+  wasp: { version: "^0.26.1" },
+  title: "Holbæk Marina – Kranbooking",
+  head,
+  auth: authConfig,
+  db: {
+    // `wasp db seed` fills the dev database with cranes, schedules, prices,
+    // members and test users. Never run against production.
+    seeds: [seedDevData],
+  },
+  client: {
+    rootComponent: App,
+    envValidationSchema: clientEnvValidationSchema,
+  },
+  server: {
+    envValidationSchema: serverEnvValidationSchema,
+  },
+  emailSender,
+  spec: [
+    route("LandingPageRoute", "/", page(LandingPage)),
+    route("NotFoundRoute", "*", page(NotFoundPage)),
+    authSpec,
+    userSpec,
+    adminSpec,
+  ],
+});

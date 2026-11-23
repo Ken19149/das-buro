@@ -1,0 +1,424 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// =============================================================================
+// Conventions
+// -----------------------------------------------------------------------------
+// - Money is stored as integer øre (1 DKK = 100 øre). Never use floats for money.
+// - Calendar dates (block dates, season ranges, closures) are `@db.Date` and mean
+//   the *local* date in the marina's time zone (Settings.timeZone).
+// - Times of day are stored as minutes since local midnight (480 = 08:00).
+//   This sidesteps DST bugs: a block is "08:00–12:00 local", whatever the offset.
+// - Lengths are centimetres, weights are kilograms (integers).
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// People
+// -----------------------------------------------------------------------------
+
+enum Role {
+  CUSTOMER // boat owner: books for themselves
+  OPERATOR // crane operator / harbour office: day view, book on behalf, mark done
+  ADMIN    // everything, incl. prices, seasons, schedules, members, settings
+}
+
+enum Language {
+  da
+  en
+}
+
+model User {
+  id                String    @id @default(uuid())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Set by Wasp email auth on signup. Lower-cased.
+  email             String?   @unique
+  role              Role      @default(CUSTOMER)
+
+  // Collected during onboarding (right after signup).
+  fullName          String?
+  phone             String?
+  preferredLanguage Language  @default(da)
+  onboardedAt       DateTime? // null until name, phone and at least one boat are filled in
+
+  stripeCustomerId  String?   @unique
+
+  membership        Membership?       @relation("MembershipUser")
+  membershipClaims  MembershipClaim[] @relation("ClaimUser")
+  boats             Boat[]
+  bookings          Booking[]         @relation("BookingCustomer")
+
+  // Staff-side relations
+  bookingsCreated   Booking[]         @relation("BookingCreatedBy")
+  bookingsCancelled Booking[]         @relation("BookingCancelledBy")
+  claimsReviewed    MembershipClaim[] @relation("ClaimReviewer")
+  auditLogs         AuditLog[]
+}
+
+// -----------------------------------------------------------------------------
+// Membership
+// -----------------------------------------------------------------------------
+// Membership records are kept separate from user accounts on purpose: the
+// marina's member list will be imported (CSV / member system export) before most
+// members ever create an account. When a user signs up we try to link them to a
+// record automatically (email match). If that fails they can submit a claim with
+// their member number, which staff approve or reject.
+//
+// A user counts as a member for a booking when their linked Membership is ACTIVE
+// and `validUntil` is null or on/after the booking date.
+
+enum MembershipStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum MembershipSource {
+  IMPORT // from a member list import
+  MANUAL // created by staff in the admin UI
+}
+
+model Membership {
+  id           String           @id @default(uuid())
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  memberNumber String           @unique
+  fullName     String
+  email        String? // lower-cased; used for auto-linking on signup
+  phone        String?
+  status       MembershipStatus @default(ACTIVE)
+  validUntil   DateTime?        @db.Date
+  source       MembershipSource @default(IMPORT)
+  importBatch  String? // free-text tag of the import run, e.g. "2027-03 member list"
+  notes        String?
+
+  user         User?            @relation("MembershipUser", fields: [userId], references: [id], onDelete: SetNull)
+  userId       String?          @unique
+  linkedAt     DateTime?
+
+  @@index([email])
+}
+
+enum ClaimStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model MembershipClaim {
+  id           String      @id @default(uuid())
+  createdAt    DateTime    @default(now())
+
+  user         User        @relation("ClaimUser", fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+  memberNumber String // what the user typed in
+  message      String? // optional note from the user
+
+  status       ClaimStatus @default(PENDING)
+  reviewedBy   User?       @relation("ClaimReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedById String?
+  reviewedAt   DateTime?
+  reviewNote   String?
+
+  @@index([status])
+}
+
+// -----------------------------------------------------------------------------
+// Boats & cranes
+// -----------------------------------------------------------------------------
+
+enum BoatType {
+  SAILBOAT
+  MOTORBOAT
+  OTHER
+}
+
+enum CraneSize {
+  SMALL
+  BIG
+}
+
+model Boat {
+  id                 String     @id @default(uuid())
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  owner              User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId            String
+
+  name               String
+  registrationNumber String?
+  type               BoatType   @default(OTHER)
+  lengthCm           Int
+  weightKg           Int
+  weightIsEstimate   Boolean    @default(true) // owner picked a range rather than knowing the exact weight
+  notes              String?
+
+  // Staff can force a crane size, e.g. for an unusual hull. null = decided by crane limits.
+  craneSizeOverride  CraneSize?
+
+  // Boats are never hard-deleted once they have bookings; they are archived.
+  archivedAt         DateTime?
+
+  bookings           Booking[]
+
+  @@index([ownerId])
+}
+
+// A physical crane. Each crane has its own schedule and queue.
+// Crane choice for a boat: the override if set, otherwise the smallest active
+// crane whose limits fit the boat.
+model Crane {
+  id              String             @id @default(uuid())
+  name            String // shown to staff, e.g. "Lille kran"
+  size            CraneSize
+  maxBoatWeightKg Int
+  maxBoatLengthCm Int
+  isActive        Boolean            @default(true)
+  sortOrder       Int                @default(0)
+
+  templates       ScheduleTemplate[]
+  blocks          Block[]
+  closures        Closure[]
+}
+
+// -----------------------------------------------------------------------------
+// Schedule
+// -----------------------------------------------------------------------------
+// ScheduleTemplate describes the normal week ("Mondays, small crane, morning
+// 08:00–12:00, 30 min slots"). Blocks are concrete instances for a date, created
+// from templates. Staff can tweak a single block's hours or close it without
+// touching the template.
+
+enum Period {
+  MORNING
+  AFTERNOON
+}
+
+model ScheduleTemplate {
+  id           String    @id @default(uuid())
+  crane        Crane     @relation(fields: [craneId], references: [id], onDelete: Cascade)
+  craneId      String
+  weekday      Int // ISO weekday: 1 = Monday … 7 = Sunday
+  period       Period
+  startMinutes Int
+  endMinutes   Int
+  slotMinutes  Int       @default(30)
+
+  // Optional date range, so summer and winter can have different hours.
+  validFrom    DateTime? @db.Date
+  validUntil   DateTime? @db.Date
+  isActive     Boolean   @default(true)
+
+  @@index([craneId, weekday])
+}
+
+// A day (or half day) when a crane — or all cranes — is closed.
+model Closure {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  date      DateTime @db.Date
+  crane     Crane?   @relation(fields: [craneId], references: [id], onDelete: Cascade)
+  craneId   String? // null = all cranes
+  period    Period? // null = whole day
+  reason    String?
+
+  @@index([date])
+}
+
+enum BlockStatus {
+  OPEN
+  CLOSED
+}
+
+model Block {
+  id           String      @id @default(uuid())
+  createdAt    DateTime    @default(now())
+
+  date         DateTime    @db.Date
+  period       Period
+  crane        Crane       @relation(fields: [craneId], references: [id])
+  craneId      String
+
+  // Snapshot of the template at creation time (so editing a template doesn't
+  // move bookings that already exist).
+  startMinutes Int
+  endMinutes   Int
+  slotMinutes  Int
+  status       BlockStatus @default(OPEN)
+
+  // Set when the change deadline passes and exact times have been assigned and
+  // sent to customers. After this, positions are never compacted.
+  lockedAt     DateTime?
+
+  bookings     Booking[]
+
+  @@unique([date, period, craneId])
+  @@index([date])
+}
+
+// -----------------------------------------------------------------------------
+// Bookings
+// -----------------------------------------------------------------------------
+// A booking is a place in a block's queue. `slotOffset` is its position counted
+// in slots from the block start (0 = first slot). Exact start time:
+//   startMinutes = block.startMinutes + slotOffset * block.slotMinutes
+// Before the block is locked, cancelling a booking compacts the queue (later
+// bookings move up). Cancelled / expired bookings get slotOffset = null so the
+// unique constraint only applies to live bookings.
+
+enum BookingStatus {
+  HELD      // place reserved while the customer pays (expires at holdExpiresAt)
+  CONFIRMED // free booking, or payment received
+  COMPLETED // operator marked the job done
+  NO_SHOW
+  CANCELLED
+  EXPIRED   // hold ran out without payment
+}
+
+enum CustomerType {
+  MEMBER
+  NON_MEMBER
+}
+
+enum SeasonType {
+  MAIN // members free, non-members pay
+  OFF  // everyone pays (extra service)
+}
+
+enum PaymentStatus {
+  NOT_REQUIRED
+  PENDING
+  PAID
+  REFUNDED
+  FAILED
+}
+
+model Booking {
+  id                      String        @id @default(uuid())
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  block                   Block         @relation(fields: [blockId], references: [id])
+  blockId                 String
+  slotOffset              Int?
+  slotCount               Int           @default(1)
+
+  customer                User          @relation("BookingCustomer", fields: [customerId], references: [id])
+  customerId              String
+  boat                    Boat          @relation(fields: [boatId], references: [id])
+  boatId                  String
+
+  status                  BookingStatus @default(HELD)
+  holdExpiresAt           DateTime?
+
+  // Filled when the block locks; also kept so emails/receipts show the time
+  // that was actually communicated.
+  assignedStartMinutes    Int?
+  timeNotifiedAt          DateTime?
+
+  // Pricing snapshot at booking time.
+  customerType            CustomerType
+  seasonType              SeasonType
+  priceOre                Int
+  paymentStatus           PaymentStatus
+  stripeCheckoutSessionId String?       @unique
+  stripePaymentIntentId   String?       @unique
+  paidAt                  DateTime?
+
+  customerNote            String?
+  staffNote               String?
+
+  // Set when staff booked on the customer's behalf (e.g. phone booking).
+  createdBy               User?         @relation("BookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdById             String?
+
+  cancelledAt             DateTime?
+  cancelledBy             User?         @relation("BookingCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancelledById           String?
+  completedAt             DateTime?
+
+  @@unique([blockId, slotOffset])
+  @@index([customerId])
+  @@index([status, holdExpiresAt])
+}
+
+// -----------------------------------------------------------------------------
+// Pricing
+// -----------------------------------------------------------------------------
+
+// Concrete date ranges, entered by staff each year. A date not covered by any
+// season is treated as MAIN.
+model Season {
+  id        String     @id @default(uuid())
+  name      String // e.g. "Vinter 2026/27"
+  type      SeasonType
+  startDate DateTime   @db.Date
+  endDate   DateTime   @db.Date // inclusive
+}
+
+model Price {
+  id           String       @id @default(uuid())
+  updatedAt    DateTime     @updatedAt
+  seasonType   SeasonType
+  customerType CustomerType
+  craneSize    CraneSize
+  amountOre    Int // incl. VAT
+
+  @@unique([seasonType, customerType, craneSize])
+}
+
+// -----------------------------------------------------------------------------
+// Settings & bookkeeping
+// -----------------------------------------------------------------------------
+
+enum RefundPolicy {
+  NONE                  // cancellations are never refunded
+  FULL_BEFORE_DEADLINE  // full refund if cancelled before the change deadline
+}
+
+// Single row (id = 1). Every business rule the marina may want to change lives
+// here or in the tables above — never hard-coded.
+model Settings {
+  id                  Int          @id @default(1)
+  updatedAt           DateTime     @updatedAt
+
+  timeZone            String       @default("Europe/Copenhagen")
+  changeDeadlineHours Int          @default(72) // changes/cancellation allowed until this many hours before the block starts
+  holdMinutes         Int          @default(15) // how long an unpaid booking keeps its place
+  bookingHorizonDays  Int          @default(90) // how far ahead customers can book
+  refundPolicy        RefundPolicy @default(NONE)
+
+  // Shown in the UI and emails so people know whom to call.
+  contactPhone        String?
+  contactEmail        String?
+}
+
+model ProcessedWebhookEvent {
+  id                      String   @id @default(uuid())
+  createdAt               DateTime @default(now())
+  paymentProcessorEventId String   @unique // e.g. Stripe `evt_...`
+  eventType               String
+}
+
+// Who did what, for support questions ("who cancelled my booking?").
+model AuditLog {
+  id         String   @id @default(uuid())
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorId    String? // null = system (jobs, webhooks)
+  action     String // e.g. "booking.cancel", "membership.approve"
+  entityType String
+  entityId   String
+  data       Json?
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
