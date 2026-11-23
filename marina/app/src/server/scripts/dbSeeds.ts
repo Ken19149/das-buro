@@ -39,13 +39,14 @@ export async function seedDevData(prisma: PrismaClient) {
     },
   });
 
-  // --- Cranes (limits are placeholders) ------------------------------------
+  // --- Cranes: small < 3 t, big 3–8 t (per marina, to be confirmed). ---------
+  // Length isn't a known constraint yet, so it is set high enough to not matter.
   const small = await prisma.crane.create({
     data: {
       name: "Lille kran",
       size: "SMALL",
-      maxBoatWeightKg: 3500,
-      maxBoatLengthCm: 900,
+      maxBoatWeightKg: 3000,
+      maxBoatLengthCm: 2000,
       sortOrder: 1,
     },
   });
@@ -53,8 +54,8 @@ export async function seedDevData(prisma: PrismaClient) {
     data: {
       name: "Stor kran",
       size: "BIG",
-      maxBoatWeightKg: 15000,
-      maxBoatLengthCm: 1600,
+      maxBoatWeightKg: 8000,
+      maxBoatLengthCm: 2000,
       sortOrder: 2,
     },
   });

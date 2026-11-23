@@ -23,6 +23,23 @@ The app lives in [`app/`](app/).
 Every business rule (hours, slot length, seasons, prices, deadlines, crane limits) is data in the
 database, editable by staff. Nothing marina-specific should be hard-coded.
 
+### Slot engine (`app/src/booking/`)
+
+| File | Role |
+|---|---|
+| `engine.ts` | Pure rules: schedule → block, queue offsets, compaction, deadlines, availability, prices. Unit-tested in `engine.test.ts` |
+| `time.ts` | Dates in the marina time zone (DST-safe), no extra libraries |
+| `queue.ts` | DB side: get-or-create a block safely, row-lock it, expire holds, compact |
+| `operations.ts` | `getAvailability`, `createBooking`, `cancelBooking`, `getMyBookings` |
+| `jobs.ts` | `expireHoldsJob` (every minute), `lockBlocksJob` (every 5 min: freeze queue at the deadline, assign times, email customers) |
+
+Every change to a queue happens inside a transaction that first locks the block row
+(`SELECT … FOR UPDATE`), so concurrent bookings can't take the same place. Unpaid bookings
+hold their place for `Settings.holdMinutes`. `Crane.slotsPerBooking` sets how many slots one
+booking takes on that crane.
+
+Run the unit tests with `npm run test:unit`.
+
 ## Local development
 
 Requirements: Node 22+, Docker, Wasp 0.26 (`curl -sSL https://get.wasp.sh/installer.sh | sh`).
@@ -48,16 +65,36 @@ Seeded test logins (password `Marina1234!`): `admin@`, `operator@`, `member@`, `
 `pending@marina.test`. With `SKIP_EMAIL_VERIFICATION_IN_DEV=true` new signups don't need to
 click the email link (it's printed in the server log anyway).
 
-### Staging: marina.beready.agency
-
-A Cloudflare tunnel forwards `marina.beready.agency` → `localhost:3000` on the dev VM.
-Only port 3000 is exposed, so Vite proxies `/api/*` to the Wasp server (port 3001):
+### Testing from other devices (dev, over Tailscale)
 
 ```bash
-npm run dev:tunnel
+npm run dev:remote        # http://<tailscale-ip>:3100, hot reload, API proxied under /api
 ```
 
-That sets the client/server URLs to the tunnel host; see `app/vite.config.ts`.
+Use this for your own phone/iPad while developing (the device needs the Tailscale app).
+Never put the dev server behind the public tunnel: it serves ~130 unbundled files and
+restarts on every code change, so phones get blank pages.
+
+### Staging: marina.beready.agency
+
+The public URL serves a **production build** (the same Docker setup that will run on the
+EU VPS). It only changes when you deploy:
+
+```bash
+npm run staging:deploy    # build current code → update containers (≈1–2 min)
+npm run staging:logs      # follow server/web/db logs
+```
+
+- `deploy/staging/compose.yml`: `web` (Caddy: website + `/api` proxy, port 3000 for the
+  Cloudflare tunnel), `server` (image from `wasp build`, runs migrations on start), `db`
+  (own Postgres volume, separate from dev).
+- `deploy/staging/.env.staging`: secrets (copy from `.env.staging.example`, never commit).
+- `deploy/staging/deploy.sh` builds from a snapshot copy in `.staging-build/`, so it can run
+  while the dev server is running. Website assets are content-hashed and kept for 14 days,
+  so pages opened before a deploy keep working.
+- `deploy/staging/copy-config-from-dev.sh`: one-off fill of an **empty** staging DB with the
+  booking configuration and member list from dev (no users or bookings).
+
 The site sends `noindex` and `robots.txt` blocks crawlers. Remove both at launch.
 
 ## Project layout (app/src)

@@ -11,7 +11,9 @@ import { seedDevData } from "./src/server/scripts/dbSeeds" with { type: "ref" };
 
 import { adminSpec } from "./src/admin/admin.wasp";
 import { authConfig, authSpec } from "./src/auth/auth.wasp";
+import { bookingSpec } from "./src/booking/booking.wasp";
 import { head } from "./src/client/head.wasp";
+import { onboardingSpec } from "./src/onboarding/onboarding.wasp";
 import { emailSender } from "./src/server/emailSender.wasp";
 import { userSpec } from "./src/user/user.wasp";
 
@@ -39,6 +41,8 @@ export default app({
     route("NotFoundRoute", "*", page(NotFoundPage)),
     authSpec,
     userSpec,
+    onboardingSpec,
+    bookingSpec,
     adminSpec,
   ],
 });

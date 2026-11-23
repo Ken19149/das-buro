@@ -1,0 +1,21 @@
+# Plain HTTP on :80. TLS is handled by Cloudflare in front of the tunnel.
+:80 {
+	encode zstd gzip
+
+	# API → Wasp server (strip the /api prefix, the server serves from /).
+	handle_path /api/* {
+		reverse_proxy server:3001
+	}
+
+	# Website: hashed assets are cached forever; everything else (the HTML
+	# shell) must be re-checked so new deploys show up immediately.
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@shell not path /assets/*
+		header @shell Cache-Control "no-cache"
+		try_files {path} /200.html
+		file_server
+	}
+}

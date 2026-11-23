@@ -1,0 +1,36 @@
+import { action, page, query, route, type Spec } from "@wasp.sh/spec";
+
+import { OnboardingPage } from "./OnboardingPage" with { type: "ref" };
+import {
+  completeOnboarding,
+  createBoat,
+  getMyProfile,
+  linkMembershipByEmail,
+  submitMembershipClaim,
+  updateProfile,
+} from "./operations" with { type: "ref" };
+
+// First-login flow for customers: details → boat → membership → done.
+// App.tsx sends customers here until `User.onboardedAt` is set.
+export const onboardingSpec: Spec = [
+  route(
+    "OnboardingRoute",
+    "/onboarding",
+    page(OnboardingPage, { authRequired: true }),
+  ),
+  query(getMyProfile, {
+    entities: [
+      "User",
+      "Boat",
+      "Membership",
+      "MembershipClaim",
+      "Crane",
+      "Settings",
+    ],
+  }),
+  action(updateProfile, { entities: ["User"] }),
+  action(createBoat, { entities: ["Boat"] }),
+  action(linkMembershipByEmail, { entities: ["Membership", "AuditLog"] }),
+  action(submitMembershipClaim, { entities: ["MembershipClaim"] }),
+  action(completeOnboarding, { entities: ["User", "Boat"] }),
+];

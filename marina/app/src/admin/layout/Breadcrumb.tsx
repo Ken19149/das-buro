@@ -12,7 +12,9 @@ export function Breadcrumb({ pageName }: BreadcrumbProps) {
       <nav>
         <ul className="flex items-center gap-1">
           <li>
-            <WaspRouterLink to={routes.AdminRoute.to}>Harbour office</WaspRouterLink>
+            <WaspRouterLink to={routes.AdminRoute.to}>
+              Harbour office
+            </WaspRouterLink>
           </li>
           <li>/</li>
           <li className="font-medium">{pageName}</li>

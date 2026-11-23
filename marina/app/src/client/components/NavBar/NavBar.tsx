@@ -15,7 +15,8 @@ import { UserDropdown } from "../../../user/UserDropdown";
 import { UserMenuItems } from "../../../user/UserMenuItems";
 import logo from "../../static/logo.svg";
 import { cn } from "../../utils";
-import { DarkModeSwitcher } from "../DarkModeSwitcher";
+import { useTranslation } from "react-i18next";
+import { LanguageSwitcher } from "../LanguageSwitcher";
 
 export interface NavigationItem {
   name: string;
@@ -27,6 +28,7 @@ export function NavBar({
 }: {
   navigationItems: NavigationItem[];
 }) {
+  const { t } = useTranslation();
   const [isScrolled, setIsScrolled] = useState(false);
 
   useEffect(() => {
@@ -88,7 +90,7 @@ export function NavBar({
               </WaspRouterLink>
 
               <ul className="ml-4 hidden items-center gap-6 lg:flex">
-                {renderNavigationItems(navigationItems)}
+                {renderNavigationItems(t, navigationItems)}
               </ul>
             </div>
             <NavBarMobileMenu
@@ -104,12 +106,13 @@ export function NavBar({
 }
 
 function NavBarDesktopUserDropdown({ isScrolled }: { isScrolled: boolean }) {
+  const { t } = useTranslation();
   const { data: user, isLoading: isUserLoading } = useAuth();
 
   return (
     <div className="hidden items-center justify-end gap-3 lg:flex lg:flex-1">
       <ul className="flex items-center justify-center gap-2 sm:gap-4">
-        <DarkModeSwitcher />
+        <LanguageSwitcher />
       </ul>
       {isUserLoading ? null : !user ? (
         <WaspRouterLink
@@ -123,7 +126,7 @@ function NavBarDesktopUserDropdown({ isScrolled }: { isScrolled: boolean }) {
           )}
         >
           <div className="text-foreground hover:text-primary flex items-center transition-colors duration-300 ease-in-out">
-            Log in{" "}
+            {t("nav.logIn")}{" "}
             <LogIn
               size={isScrolled ? "1rem" : "1.1rem"}
               className={cn("transition-all duration-300", {
@@ -149,6 +152,7 @@ function NavBarMobileMenu({
   isScrolled: boolean;
   navigationItems: NavigationItem[];
 }) {
+  const { t } = useTranslation();
   const { data: user, isLoading: isUserLoading } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -184,13 +188,13 @@ function NavBarMobileMenu({
           <div className="mt-6 flow-root">
             <div className="divide-border -my-6 divide-y">
               <ul className="space-y-2 py-6">
-                {renderNavigationItems(navigationItems, setMobileMenuOpen)}
+                {renderNavigationItems(t, navigationItems, setMobileMenuOpen)}
               </ul>
               <div className="py-6">
                 {isUserLoading ? null : !user ? (
                   <WaspRouterLink to={routes.LoginRoute.to}>
                     <div className="text-foreground hover:text-primary flex items-center justify-end transition-colors duration-300 ease-in-out">
-                      Log in <LogIn size="1.1rem" className="ml-1" />
+                      {t("nav.logIn")} <LogIn size="1.1rem" className="ml-1" />
                     </div>
                   </WaspRouterLink>
                 ) : (
@@ -203,7 +207,7 @@ function NavBarMobileMenu({
                 )}
               </div>
               <div className="py-6">
-                <DarkModeSwitcher />
+                <LanguageSwitcher />
               </div>
             </div>
           </div>
@@ -214,6 +218,7 @@ function NavBarMobileMenu({
 }
 
 function renderNavigationItems(
+  t: (key: string) => string,
   navigationItems: NavigationItem[],
   setMobileMenuOpen?: Dispatch<SetStateAction<boolean>>,
 ) {
@@ -233,7 +238,7 @@ function renderNavigationItems(
           onClick={setMobileMenuOpen && (() => setMobileMenuOpen(false))}
           target={item.to.startsWith("http") ? "_blank" : undefined}
         >
-          {item.name}
+          {t(item.name)}
         </ReactRouterLink>
       </li>
     );

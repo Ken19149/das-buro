@@ -9,10 +9,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../client/components/ui/dropdown-menu";
+import { useTranslation } from "react-i18next";
 import { isStaff } from "../shared/roles";
 import { userMenuItems } from "./constants";
 
 export function UserDropdown({ user }: { user: Partial<UserEntity> }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
   return (
@@ -40,7 +42,7 @@ export function UserDropdown({ user }: { user: Partial<UserEntity> }) {
                 className="flex w-full items-center gap-3"
               >
                 <item.icon size="1.1rem" />
-                {item.name}
+                {t(item.name)}
               </WaspRouterLink>
             </DropdownMenuItem>
           );
@@ -52,7 +54,7 @@ export function UserDropdown({ user }: { user: Partial<UserEntity> }) {
             className="flex w-full items-center gap-3"
           >
             <LogOut size="1.1rem" />
-            Log Out
+            {t("nav.logOut")}
           </button>
         </DropdownMenuItem>
       </DropdownMenuContent>

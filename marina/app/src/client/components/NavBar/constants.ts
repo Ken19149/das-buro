@@ -1,7 +1,7 @@
 import { routes } from "wasp/client/router";
 import type { NavigationItem } from "./NavBar";
 
-// Top navigation for customers. Booking pages get added here as they are built.
+// Top navigation for customers. `name` is a translation key. Booking pages get added here as they are built.
 export const customerNavigationItems: NavigationItem[] = [
-  { name: "Home", to: routes.LandingPageRoute.to },
+  { name: "nav.home", to: routes.LandingPageRoute.to },
 ];

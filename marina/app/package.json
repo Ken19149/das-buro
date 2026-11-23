@@ -3,8 +3,11 @@
   "type": "module",
   "scripts": {
     "dev": "npm run db:up && env -u npm_config_allow_scripts wasp start",
-    "dev:tunnel": "npm run db:up && env -u npm_config_allow_scripts wasp start --client-url https://marina.beready.agency --server-url https://marina.beready.agency/api",
-    "db:up": "docker compose -f ../docker-compose.yml up -d --wait db"
+    "db:up": "docker compose -f ../docker-compose.yml up -d --wait db",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "dev:remote": "npm run db:up && TS_IP=$(tailscale ip -4) && env -u npm_config_allow_scripts wasp start --client-port 3100 --client-url http://$TS_IP:3100 --server-url http://$TS_IP:3100/api",
+    "staging:deploy": "../deploy/staging/deploy.sh",
+    "staging:logs": "docker compose -f ../deploy/staging/compose.yml --env-file ../deploy/staging/.env.staging logs -f --tail 100"
   },
   "workspaces": [
     ".wasp/out/*",
@@ -28,6 +31,7 @@
     "@tailwindcss/typography": "^0.5.19",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "i18next": "^27.1.2",
     "ky": "^2.0.0",
     "lucide-react": "^0.525.0",
     "prettier": "3.1.1",
@@ -35,6 +39,7 @@
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
     "react-hook-form": "^7.60.0",
+    "react-i18next": "^18.0.1",
     "react-router": "^8.0.1",
     "stripe": "18.1.0",
     "tailwind-merge": "^2.2.1",

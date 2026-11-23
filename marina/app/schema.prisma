@@ -181,6 +181,9 @@ model Crane {
   size            CraneSize
   maxBoatWeightKg Int
   maxBoatLengthCm Int
+  // How many consecutive slots one booking takes on this crane (e.g. 2 if
+  // big-crane jobs need ~1 hour). Unconfirmed with the marina; default 1.
+  slotsPerBooking Int                @default(1)
   isActive        Boolean            @default(true)
   sortOrder       Int                @default(0)
 

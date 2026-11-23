@@ -1,0 +1,162 @@
+// Database side of the slot engine: loading config and mutating a block's
+// queue inside a transaction. Every queue change goes through here so the
+// rules (lock row, expire holds, compact) are applied the same way everywhere.
+
+import type { Prisma, PrismaClient } from "@prisma/client";
+import {
+  compact,
+  type BlockShape,
+  LIVE_STATUSES,
+  type ClosureInput,
+  type LiveBooking,
+  type PriceInput,
+  type SeasonInput,
+  type TemplateInput,
+} from "./engine";
+import { fromDateKey, toDateKey, type DateKey } from "./time";
+
+export type Tx = Prisma.TransactionClient;
+
+export async function loadSettings(db: Tx | PrismaClient) {
+  const s = await db.settings.findUnique({ where: { id: 1 } });
+  if (!s)
+    throw new Error("Settings row missing: run the seed or create it in admin");
+  return s;
+}
+
+export async function loadTemplates(
+  db: Tx | PrismaClient,
+): Promise<TemplateInput[]> {
+  const rows = await db.scheduleTemplate.findMany();
+  return rows.map((t) => ({
+    craneId: t.craneId,
+    weekday: t.weekday,
+    period: t.period,
+    startMinutes: t.startMinutes,
+    endMinutes: t.endMinutes,
+    slotMinutes: t.slotMinutes,
+    validFrom: t.validFrom ? toDateKey(t.validFrom) : null,
+    validUntil: t.validUntil ? toDateKey(t.validUntil) : null,
+    isActive: t.isActive,
+  }));
+}
+
+export async function loadClosures(
+  db: Tx | PrismaClient,
+  from: Date,
+  to: Date,
+): Promise<ClosureInput[]> {
+  const rows = await db.closure.findMany({
+    where: { date: { gte: from, lte: to } },
+  });
+  return rows.map((c) => ({
+    date: toDateKey(c.date),
+    craneId: c.craneId,
+    period: c.period,
+  }));
+}
+
+export async function loadPricing(db: Tx | PrismaClient): Promise<{
+  seasons: SeasonInput[];
+  prices: PriceInput[];
+}> {
+  const [seasons, prices] = await Promise.all([
+    db.season.findMany(),
+    db.price.findMany(),
+  ]);
+  return {
+    seasons: seasons.map((s) => ({
+      type: s.type,
+      startDate: toDateKey(s.startDate),
+      endDate: toDateKey(s.endDate),
+    })),
+    prices,
+  };
+}
+
+/** Bookings that hold a place: live status, offset set, hold not expired. */
+export function liveBookingWhere(now: Date): Prisma.BookingWhereInput {
+  return {
+    status: { in: [...LIVE_STATUSES] },
+    slotOffset: { not: null },
+    OR: [{ status: { not: "HELD" } }, { holdExpiresAt: { gt: now } }],
+  };
+}
+
+/** Lock the block row until the transaction ends (serialises queue changes). */
+export async function lockBlock(tx: Tx, blockId: string) {
+  await tx.$queryRaw`SELECT id FROM "Block" WHERE id = ${blockId} FOR UPDATE`;
+}
+
+export async function liveBookings(
+  tx: Tx,
+  blockId: string,
+  now: Date,
+): Promise<LiveBooking[]> {
+  const rows = await tx.booking.findMany({
+    where: { blockId, ...liveBookingWhere(now) },
+    select: { id: true, slotOffset: true, slotCount: true },
+  });
+  return rows.map((b) => ({
+    id: b.id,
+    slotOffset: b.slotOffset!,
+    slotCount: b.slotCount,
+  }));
+}
+
+/**
+ * Expire unpaid holds whose time ran out, then compact the queue if the block
+ * isn't locked yet. Call with the block row locked.
+ */
+export async function tidyBlock(
+  tx: Tx,
+  block: { id: string; lockedAt: Date | null },
+  now: Date,
+): Promise<number> {
+  const expired = await tx.booking.updateMany({
+    where: { blockId: block.id, status: "HELD", holdExpiresAt: { lte: now } },
+    data: { status: "EXPIRED", slotOffset: null, paymentStatus: "FAILED" },
+  });
+  if (!block.lockedAt) await compactBlock(tx, block.id, now);
+  return expired.count;
+}
+
+/** Renumber live bookings contiguously. Ascending order never collides. */
+export async function compactBlock(tx: Tx, blockId: string, now: Date) {
+  const moves = compact(await liveBookings(tx, blockId, now));
+  for (const m of moves) {
+    await tx.booking.update({
+      where: { id: m.id },
+      data: { slotOffset: m.to },
+    });
+  }
+}
+
+/**
+ * Find the block, or create it from the schedule if it doesn't exist yet.
+ * Uses INSERT … ON CONFLICT DO NOTHING so concurrent first bookings don't
+ * collide on the (date, period, craneId) unique key (Prisma's upsert can).
+ * Returns null when the block doesn't exist and isn't scheduled.
+ */
+export async function ensureBlock(
+  tx: Tx,
+  key: { date: DateKey; period: "MORNING" | "AFTERNOON"; craneId: string },
+  shape: BlockShape | null,
+) {
+  const where = {
+    date_period_craneId: {
+      date: fromDateKey(key.date),
+      period: key.period,
+      craneId: key.craneId,
+    },
+  };
+  const existing = await tx.block.findUnique({ where });
+  if (existing || !shape) return existing;
+
+  await tx.$executeRaw`
+    INSERT INTO "Block" ("id", "date", "period", "craneId", "startMinutes", "endMinutes", "slotMinutes")
+    VALUES (gen_random_uuid()::text, ${key.date}::date, ${key.period}::"Period", ${key.craneId},
+            ${shape.startMinutes}, ${shape.endMinutes}, ${shape.slotMinutes})
+    ON CONFLICT ("date", "period", "craneId") DO NOTHING`;
+  return tx.block.findUnique({ where });
+}
