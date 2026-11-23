@@ -7,7 +7,8 @@
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "dev:remote": "npm run db:up && TS_IP=$(tailscale ip -4) && env -u npm_config_allow_scripts wasp start --client-port 3100 --client-url http://$TS_IP:3100 --server-url http://$TS_IP:3100/api",
     "staging:deploy": "../deploy/staging/deploy.sh",
-    "staging:logs": "docker compose -f ../deploy/staging/compose.yml --env-file ../deploy/staging/.env.staging logs -f --tail 100"
+    "staging:logs": "docker compose -f ../deploy/staging/compose.yml --env-file ../deploy/staging/.env.staging logs -f --tail 100",
+    "stripe:listen": "KEY=$(grep -E \"^STRIPE_API_KEY=\" .env.server | cut -d= -f2-) && ~/.stripe/bin/stripe listen --api-key \"$KEY\" --forward-to localhost:3101/payments/stripe-webhook --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired"
   },
   "workspaces": [
     ".wasp/out/*",

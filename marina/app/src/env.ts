@@ -2,6 +2,7 @@ import { defineEnvValidationSchema } from "wasp/env";
 
 import * as z from "zod";
 import { authEnvSchema } from "./auth/env";
+import { stripeEnvSchema } from "./payment/env";
 
 // Wasp merges this schema with its built-in env var validations and uses it
 // to validate `process.env` at server startup. Access the validated env vars
@@ -10,6 +11,7 @@ import { authEnvSchema } from "./auth/env";
 export const serverEnvValidationSchema = defineEnvValidationSchema(
   z.object({
     ...authEnvSchema.shape,
+    ...stripeEnvSchema.shape,
   }),
 );
 

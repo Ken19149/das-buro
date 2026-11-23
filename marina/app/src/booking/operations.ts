@@ -1,12 +1,14 @@
 import { HttpError, prisma } from "wasp/server";
 import type {
   CancelBooking,
+  ChangeBooking,
   CreateBooking,
   GetAvailability,
   GetMyBookings,
 } from "wasp/server/operations";
 import * as z from "zod";
 import { requireUser } from "../server/auth";
+import { expireCheckoutSession, refundPayment } from "../payment/refunds";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 import { pickCrane, type CraneSize } from "../shared/cranes";
 import { isStaff } from "../shared/roles";
@@ -31,6 +33,7 @@ import {
   loadSettings,
   loadTemplates,
   ensureBlock,
+  lockQueueIfDue,
   lockBlock,
   compactBlock,
   tidyBlock,
@@ -50,7 +53,8 @@ export type BookingErrorCode =
   | "FULL"
   | "ALREADY_BOOKED"
   | "NO_PRICE"
-  | "TOO_LATE_TO_CHANGE";
+  | "TOO_LATE_TO_CHANGE"
+  | "PRICE_DIFFERS";
 
 function bookingError(status: number, code: BookingErrorCode): HttpError {
   return new HttpError(status, code, { code });
@@ -92,13 +96,19 @@ export type DayAvailability = {
   priceOre: number | null; // null = no price configured
   periods: Record<
     Period,
-    { status: Availability; bookingsLeft: number; startMinutes: number | null }
+    {
+      status: Availability;
+      bookingsLeft: number;
+      startMinutes: number | null;
+      endMinutes: number | null;
+    }
   >;
 };
 
 export type AvailabilityResult = {
   crane: { name: string; size: CraneSize } | null;
   today: DateKey;
+  changeDeadlineHours: number;
   days: DayAvailability[];
 };
 
@@ -117,7 +127,14 @@ export const getAvailability: GetAvailability<
   ]);
   const today = todayKey(now, settings.timeZone);
   const crane = pickCrane(boat, cranes);
-  if (!crane) return { crane: null, today, days: [] };
+  if (!crane) {
+    return {
+      crane: null,
+      today,
+      changeDeadlineHours: settings.changeDeadlineHours,
+      days: [],
+    };
+  }
 
   const from = args.fromDate < today ? today : args.fromDate;
   const to = addDays(from, args.days - 1);
@@ -173,12 +190,21 @@ export const getAvailability: GetAvailability<
         timeZone: settings.timeZone,
         horizonEnd,
       });
-      periods[period] = { ...a, startMinutes: shape?.startMinutes ?? null };
+      periods[period] = {
+        ...a,
+        startMinutes: shape?.startMinutes ?? null,
+        endMinutes: shape?.endMinutes ?? null,
+      };
     }
     days.push({ date, priceOre: q?.amountOre ?? null, periods });
   }
 
-  return { crane: { name: crane.name, size: crane.size }, today, days };
+  return {
+    crane: { name: crane.name, size: crane.size },
+    today,
+    changeDeadlineHours: settings.changeDeadlineHours,
+    days,
+  };
 };
 
 function pick(b: {
@@ -276,7 +302,7 @@ export async function placeBooking(args: {
       templates,
       closures,
     );
-    const block = await ensureBlock(
+    let block = await ensureBlock(
       tx,
       { date: args.date, period: args.period, craneId: crane.id },
       shape,
@@ -286,6 +312,9 @@ export async function placeBooking(args: {
 
     await lockBlock(tx, block.id);
     await tidyBlock(tx, block, now);
+    // Booking after the change deadline: freeze the queue now, so this
+    // booking (and everyone else's) gets an exact time immediately.
+    block = await lockQueueIfDue(tx, block, settings, now);
 
     const blockShape = {
       ...pick(block),
@@ -367,7 +396,7 @@ const cancelArgs = z.object({ bookingId: z.string() });
 
 export const cancelBooking: CancelBooking<
   z.infer<typeof cancelArgs>,
-  void
+  { refunded: boolean }
 > = async (rawArgs, context) => {
   const user = requireUser(context.user);
   const { bookingId } = ensureArgsSchemaOrThrowHttpError(cancelArgs, rawArgs);
@@ -392,8 +421,9 @@ export const cancelBooking: CancelBooking<
     settings.changeDeadlineHours,
     settings.timeZone,
   );
+  const byStaff = isStaff(user) && booking.customerId !== user.id;
   // Staff may cancel any time (e.g. weather); customers only before the deadline.
-  if (!isStaff(user) && now >= deadline)
+  if (!byStaff && now >= deadline)
     throw bookingError(409, "TOO_LATE_TO_CHANGE");
 
   await prisma.$transaction(async (tx) => {
@@ -407,7 +437,6 @@ export const cancelBooking: CancelBooking<
         cancelledById: user.id,
       },
     });
-    // TODO(payments): refund according to settings.refundPolicy when PAID.
     if (!booking.block.lockedAt) await compactBlock(tx, booking.blockId, now);
     await tx.auditLog.create({
       data: {
@@ -415,7 +444,167 @@ export const cancelBooking: CancelBooking<
         action: "booking.cancel",
         entityType: "Booking",
         entityId: booking.id,
-        data: { byStaff: isStaff(user) && booking.customerId !== user.id },
+        data: { byStaff },
+      },
+    });
+  });
+
+  // Payment side effects, after the place is released.
+  if (booking.status === "HELD" && booking.stripeCheckoutSessionId) {
+    await expireCheckoutSession(booking.stripeCheckoutSessionId);
+  }
+  // Refunds: always when staff cancel; for customers per Settings.refundPolicy.
+  const refundable =
+    booking.paymentStatus === "PAID" &&
+    !!booking.stripePaymentIntentId &&
+    (byStaff || settings.refundPolicy === "FULL_BEFORE_DEADLINE");
+  if (refundable) {
+    await refundPayment(
+      booking.id,
+      booking.stripePaymentIntentId!,
+      byStaff ? "cancelled_by_staff" : "cancelled_before_deadline",
+    );
+  }
+  return { refunded: refundable };
+};
+
+// ---------------------------------------------------------------------------
+// changeBooking: move a confirmed booking to another day/half-day
+// ---------------------------------------------------------------------------
+
+const changeArgs = z.object({
+  bookingId: z.string(),
+  date: dateKeySchema,
+  period: periodSchema,
+});
+
+/**
+ * Keeps the booking (and its payment) and moves it to the end of the target
+ * queue. Only allowed before the change deadline, and only when the new day
+ * costs the same (otherwise the customer cancels and books again).
+ */
+export const changeBooking: ChangeBooking<
+  z.infer<typeof changeArgs>,
+  void
+> = async (rawArgs, context) => {
+  const user = requireUser(context.user);
+  const args = ensureArgsSchemaOrThrowHttpError(changeArgs, rawArgs);
+  const now = new Date();
+  const settings = await loadSettings(prisma);
+  const today = todayKey(now, settings.timeZone);
+  const horizonEnd = addDays(today, settings.bookingHorizonDays);
+
+  const booking = await prisma.booking.findUnique({
+    where: { id: args.bookingId },
+    include: { block: true, boat: true },
+  });
+  if (!booking || (booking.customerId !== user.id && !isStaff(user))) {
+    throw new HttpError(404, "Booking not found");
+  }
+  if (booking.status !== "CONFIRMED") throw bookingError(409, "NOT_BOOKABLE");
+  const oldDate = toDateKey(booking.block.date);
+  if (oldDate === args.date && booking.block.period === args.period) return;
+  const deadline = changeDeadline(
+    { date: oldDate, startMinutes: booking.block.startMinutes },
+    settings.changeDeadlineHours,
+    settings.timeZone,
+  );
+  if (!isStaff(user) && now >= deadline)
+    throw bookingError(409, "TOO_LATE_TO_CHANGE");
+  if (args.date < today || args.date > horizonEnd)
+    throw bookingError(409, "NOT_BOOKABLE");
+
+  const crane = pickCrane(booking.boat, await prisma.crane.findMany());
+  if (!crane) throw bookingError(409, "NO_CRANE");
+  const [templates, closures, pricing, membership] = await Promise.all([
+    loadTemplates(prisma),
+    loadClosures(prisma, fromDateKey(args.date), fromDateKey(args.date)),
+    loadPricing(prisma),
+    memberStatusFor(booking.customerId),
+  ]);
+  const q = quote({
+    date: args.date,
+    craneSize: crane.size,
+    isMember: isMemberOn(args.date, membership),
+    ...pricing,
+  });
+  if (!q) throw bookingError(409, "NO_PRICE");
+  if (q.amountOre !== booking.priceOre)
+    throw bookingError(409, "PRICE_DIFFERS");
+
+  await prisma.$transaction(async (tx) => {
+    const shape = scheduledBlock(
+      args.date,
+      args.period,
+      crane.id,
+      templates,
+      closures,
+    );
+    let target = await ensureBlock(
+      tx,
+      { date: args.date, period: args.period, craneId: crane.id },
+      shape,
+    );
+    if (!target || target.status === "CLOSED")
+      throw bookingError(409, "NOT_BOOKABLE");
+
+    // Lock both queues in a fixed order so two concurrent moves can't deadlock.
+    for (const id of [booking.blockId, target.id].sort())
+      await lockBlock(tx, id);
+    await tidyBlock(tx, target, now);
+    target = await lockQueueIfDue(tx, target, settings, now);
+
+    const live = await liveBookings(tx, target.id, now);
+    const a = availability({
+      block: {
+        ...pick(target),
+        date: args.date,
+        period: args.period,
+        craneId: crane.id,
+      },
+      live,
+      slotsPerBooking: crane.slotsPerBooking,
+      now,
+      timeZone: settings.timeZone,
+      horizonEnd,
+    });
+    if (a.status === "FULL") throw bookingError(409, "FULL");
+    if (a.status !== "AVAILABLE" && a.status !== "FEW_LEFT")
+      throw bookingError(409, "NOT_BOOKABLE");
+    const dup = await tx.booking.findFirst({
+      where: {
+        blockId: target.id,
+        boatId: booking.boatId,
+        id: { not: booking.id },
+        ...liveBookingWhere(now),
+      },
+    });
+    if (dup) throw bookingError(409, "ALREADY_BOOKED");
+
+    const slotOffset = nextOffset(live);
+    await tx.booking.update({
+      where: { id: booking.id },
+      data: {
+        blockId: target.id,
+        slotOffset,
+        slotCount: crane.slotsPerBooking,
+        assignedStartMinutes: target.lockedAt
+          ? startMinutesFor(target, slotOffset)
+          : null,
+        timeNotifiedAt: null,
+      },
+    });
+    if (!booking.block.lockedAt) await compactBlock(tx, booking.blockId, now);
+    await tx.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "booking.change",
+        entityType: "Booking",
+        entityId: booking.id,
+        data: {
+          from: { date: oldDate, period: booking.block.period },
+          to: { date: args.date, period: args.period },
+        },
       },
     });
   });
@@ -432,9 +621,14 @@ export type MyBooking = {
   status: string;
   paymentStatus: string;
   priceOre: number;
+  boatId: string;
   boatName: string;
   craneName: string;
   craneSize: CraneSize;
+  blockStartMinutes: number;
+  blockEndMinutes: number;
+  /** Unpaid booking whose place is still held: show "Pay now". */
+  canPay: boolean;
   /** Exact start time; null until the queue locks at the change deadline. */
   startMinutes: number | null;
   changeDeadline: Date;
@@ -442,7 +636,14 @@ export type MyBooking = {
   holdExpiresAt: Date | null;
 };
 
-export const getMyBookings: GetMyBookings<void, MyBooking[]> = async (
+export type MyBookingsResult = {
+  today: DateKey;
+  refundPolicy: "NONE" | "FULL_BEFORE_DEADLINE";
+  officePhone: string | null;
+  bookings: MyBooking[];
+};
+
+export const getMyBookings: GetMyBookings<void, MyBookingsResult> = async (
   _args,
   context,
 ) => {
@@ -462,7 +663,7 @@ export const getMyBookings: GetMyBookings<void, MyBooking[]> = async (
     orderBy: [{ block: { date: "asc" } }, { block: { startMinutes: "asc" } }],
   });
 
-  return rows.map((b) => {
+  const bookings = rows.map((b) => {
     const date = toDateKey(b.block.date);
     const deadline = changeDeadline(
       { date, startMinutes: b.block.startMinutes },
@@ -476,9 +677,17 @@ export const getMyBookings: GetMyBookings<void, MyBooking[]> = async (
       status: b.status,
       paymentStatus: b.paymentStatus,
       priceOre: b.priceOre,
+      boatId: b.boatId,
       boatName: b.boat.name,
       craneName: b.block.crane.name,
       craneSize: b.block.crane.size,
+      blockStartMinutes: b.block.startMinutes,
+      blockEndMinutes: b.block.endMinutes,
+      canPay:
+        b.status === "HELD" &&
+        b.paymentStatus === "PENDING" &&
+        !!b.holdExpiresAt &&
+        b.holdExpiresAt > now,
       startMinutes: b.assignedStartMinutes,
       changeDeadline: deadline,
       canChange:
@@ -486,4 +695,10 @@ export const getMyBookings: GetMyBookings<void, MyBooking[]> = async (
       holdExpiresAt: b.holdExpiresAt,
     };
   });
+  return {
+    today,
+    refundPolicy: settings.refundPolicy,
+    officePhone: settings.contactPhone,
+    bookings,
+  };
 };

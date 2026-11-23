@@ -97,6 +97,34 @@ npm run staging:logs      # follow server/web/db logs
 
 The site sends `noindex` and `robots.txt` blocks crawlers. Remove both at launch.
 
+## Payments (MobilePay via Stripe Checkout)
+
+- Paid bookings are created as `HELD`; `startCheckout` opens a Stripe Checkout session with
+  **MobilePay only** (DKK). The booking becomes `CONFIRMED`/`PAID` only when Stripe's webhook
+  `POST /payments/stripe-webhook` reports the payment (`src/payment/webhook.ts`). Each event is
+  applied exactly once (`ProcessedWebhookEvent`, same DB transaction).
+- Checkout sessions must stay open ≥30 min (Stripe rule), so starting checkout extends the
+  hold to 36 min. Abandoned/failed payments release the place (`checkout.session.expired`).
+- Cancel: unpaid checkout is closed; paid bookings are refunded when **staff** cancel, and for
+  customers only if `Settings.refundPolicy = FULL_BEFORE_DEADLINE` (default `NONE`).
+- A payment that arrives after the place was released is refunded automatically.
+
+**Dev:** run the listener (uses the app's own key, so it listens to the right Stripe account,
+even if `stripe login` points at another sandbox):
+
+```bash
+npm run stripe:listen   # forwards to the dev server on :3101
+```
+
+`STRIPE_WEBHOOK_SECRET` in `.env.server` must match `stripe listen --api-key <key> --print-secret`.
+
+**Staging:** a test-mode webhook endpoint in the Stripe dashboard points to
+`https://marina.beready.agency/api/payments/stripe-webhook`; its signing secret is in
+`deploy/staging/.env.staging`. **Production** will use the marina's own Stripe account (live
+keys, its own endpoint).
+
+Test payments: on Stripe's MobilePay test page, choose "Authorize test payment" (or "Fail").
+
 ## Project layout (app/src)
 
 | Folder | What |

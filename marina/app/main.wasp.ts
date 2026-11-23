@@ -14,6 +14,7 @@ import { authConfig, authSpec } from "./src/auth/auth.wasp";
 import { bookingSpec } from "./src/booking/booking.wasp";
 import { head } from "./src/client/head.wasp";
 import { onboardingSpec } from "./src/onboarding/onboarding.wasp";
+import { paymentSpec } from "./src/payment/payment.wasp";
 import { emailSender } from "./src/server/emailSender.wasp";
 import { userSpec } from "./src/user/user.wasp";
 
@@ -43,6 +44,7 @@ export default app({
     userSpec,
     onboardingSpec,
     bookingSpec,
+    paymentSpec,
     adminSpec,
   ],
 });

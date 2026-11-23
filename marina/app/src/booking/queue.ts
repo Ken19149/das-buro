@@ -4,7 +4,9 @@
 
 import type { Prisma, PrismaClient } from "@prisma/client";
 import {
+  changeDeadline,
   compact,
+  startMinutesFor,
   type BlockShape,
   LIVE_STATUSES,
   type ClosureInput,
@@ -159,4 +161,54 @@ export async function ensureBlock(
             ${shape.startMinutes}, ${shape.endMinutes}, ${shape.slotMinutes})
     ON CONFLICT ("date", "period", "craneId") DO NOTHING`;
   return tx.block.findUnique({ where });
+}
+
+/**
+ * Freeze a block's queue: final compaction, assign every live booking its
+ * exact start time, set lockedAt. Call with the block row locked. Used by the
+ * lock job at the change deadline, and by booking operations when someone
+ * books (or moves into) a block whose deadline has already passed.
+ */
+export async function lockQueue<
+  B extends {
+    id: string;
+    lockedAt: Date | null;
+    startMinutes: number;
+    slotMinutes: number;
+  },
+>(tx: Tx, block: B, now: Date): Promise<B> {
+  if (block.lockedAt) return block;
+  await tidyBlock(tx, block, now);
+  for (const b of await liveBookings(tx, block.id, now)) {
+    await tx.booking.update({
+      where: { id: b.id },
+      data: { assignedStartMinutes: startMinutesFor(block, b.slotOffset) },
+    });
+  }
+  await tx.block.update({ where: { id: block.id }, data: { lockedAt: now } });
+  return { ...block, lockedAt: now };
+}
+
+/** Lock the queue if its change deadline has passed. Block row must be locked. */
+export async function lockQueueIfDue<
+  B extends {
+    id: string;
+    date: Date;
+    lockedAt: Date | null;
+    startMinutes: number;
+    slotMinutes: number;
+  },
+>(
+  tx: Tx,
+  block: B,
+  settings: { changeDeadlineHours: number; timeZone: string },
+  now: Date,
+): Promise<B> {
+  if (block.lockedAt) return block;
+  const deadline = changeDeadline(
+    { date: toDateKey(block.date), startMinutes: block.startMinutes },
+    settings.changeDeadlineHours,
+    settings.timeZone,
+  );
+  return now >= deadline ? lockQueue(tx, block, now) : block;
 }

@@ -6,7 +6,7 @@ import { formatMinutes, fromDateKey, type DateKey } from "./time";
 
 type Lang = "da" | "en";
 
-function formatDate(date: DateKey, lang: Lang): string {
+export function formatDateLong(date: DateKey, lang: Lang): string {
   return new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", {
     weekday: "long",
     day: "numeric",
@@ -39,7 +39,7 @@ export async function sendTimeAssignedEmail(args: {
   startMinutes: number;
 }) {
   const t = texts[args.lang];
-  const d = formatDate(args.date, args.lang);
+  const d = formatDateLong(args.date, args.lang);
   const time = formatMinutes(args.startMinutes);
   const text = t.body(args.name, args.boatName, d, time, args.craneName);
   await emailSender.send({

@@ -3,8 +3,7 @@ import { useAuth } from "wasp/client/auth";
 import { Link as WaspRouterLink, routes } from "wasp/client/router";
 import { Button } from "../client/components/ui/button";
 
-// Home page. Logged-in customers get a "Book crane time" entry point; the
-// booking flow itself is the next milestone.
+// Home page: log in / sign up, or (logged in) book and see bookings.
 export function LandingPage() {
   const { t } = useTranslation();
   const { data: user, isLoading } = useAuth();
@@ -40,16 +39,23 @@ export function LandingPage() {
               {t("landing.welcome", { name: user.fullName })}
             </p>
           )}
-          <Button
-            size="lg"
-            className="h-14 w-full px-10 text-lg sm:w-auto"
-            disabled
+          <WaspRouterLink to={routes.BookRoute.to} className="w-full sm:w-auto">
+            <Button size="lg" className="h-16 w-full px-10 text-xl">
+              {t("landing.bookCrane")}
+            </Button>
+          </WaspRouterLink>
+          <WaspRouterLink
+            to={routes.MyBookingsRoute.to}
+            className="w-full sm:w-auto"
           >
-            {t("landing.bookCrane")}
-          </Button>
-          <p className="text-muted-foreground text-lg">
-            {t("landing.bookingComingSoon")}
-          </p>
+            <Button
+              size="lg"
+              variant="outline"
+              className="h-14 w-full px-10 text-lg"
+            >
+              {t("nav.myBookings")}
+            </Button>
+          </WaspRouterLink>
         </div>
       )}
     </main>

@@ -1,8 +1,12 @@
-import { action, job, query, type Spec } from "@wasp.sh/spec";
+import { action, job, page, query, route, type Spec } from "@wasp.sh/spec";
+
+import { BookPage } from "./BookPage" with { type: "ref" };
+import { MyBookingsPage } from "./MyBookingsPage" with { type: "ref" };
 
 import { expireHoldsJob, lockBlocksJob } from "./jobs" with { type: "ref" };
 import {
   cancelBooking,
+  changeBooking,
   createBooking,
   getAvailability,
   getMyBookings,
@@ -13,10 +17,18 @@ import {
 const BOOKING_ENTITIES = ["Booking", "Block", "Boat", "Crane"] as const;
 
 export const bookingSpec: Spec = [
+  route("BookRoute", "/book", page(BookPage, { authRequired: true })),
+  route(
+    "MyBookingsRoute",
+    "/bookings",
+    page(MyBookingsPage, { authRequired: true }),
+  ),
+
   query(getAvailability, { entities: [...BOOKING_ENTITIES] }),
   query(getMyBookings, { entities: [...BOOKING_ENTITIES] }),
   action(createBooking, { entities: [...BOOKING_ENTITIES] }),
   action(cancelBooking, { entities: [...BOOKING_ENTITIES] }),
+  action(changeBooking, { entities: [...BOOKING_ENTITIES] }),
 
   job(expireHoldsJob, {
     executor: "PgBoss",

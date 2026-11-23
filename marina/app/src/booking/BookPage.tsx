@@ -1,0 +1,463 @@
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate, useSearchParams } from "react-router";
+import {
+  changeBooking,
+  createBooking,
+  getAvailability,
+  getMyBookings,
+  getMyProfile,
+  startCheckout,
+  useQuery,
+} from "wasp/client/operations";
+import { ChoiceButton } from "../client/components/Field";
+import { Button } from "../client/components/ui/button";
+import { cn } from "../client/utils";
+import type { Availability, Period } from "./engine";
+import {
+  bookingErrorKey,
+  formatDay,
+  formatInstant,
+  formatKroner,
+  formatMinutes,
+} from "./format";
+import type { DayAvailability } from "./operations";
+import { addDays, localToUtc, type DateKey } from "./time";
+
+const DAYS_PER_PAGE = 14;
+const BOOKABLE: Availability[] = ["AVAILABLE", "FEW_LEFT"];
+
+type Selection = { date: DateKey; period: Period };
+
+/**
+ * /book            new booking
+ * /book?change=ID  move an existing booking to another day (same boat)
+ */
+export function BookPage() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const changeId = params.get("change");
+
+  const { data: profile } = useQuery(getMyProfile);
+  const { data: mine } = useQuery(getMyBookings, undefined, {
+    enabled: !!changeId,
+  });
+  const changing = changeId
+    ? mine?.bookings.find((b) => b.id === changeId)
+    : undefined;
+
+  const [boatId, setBoatId] = useState<string | null>(null);
+  const [fromDate, setFromDate] = useState<DateKey | null>(null);
+  const [selected, setSelected] = useState<Selection | null>(null);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+
+  // Default boat: the one being moved, or the first boat.
+  useEffect(() => {
+    if (boatId) return;
+    if (changing) setBoatId(changing.boatId);
+    else if (!changeId && profile?.boats[0]) setBoatId(profile.boats[0].id);
+  }, [boatId, changing, changeId, profile]);
+
+  const availability = useQuery(
+    getAvailability,
+    {
+      boatId: boatId ?? "",
+      fromDate: fromDate ?? "1970-01-01",
+      days: DAYS_PER_PAGE,
+    },
+    { enabled: !!boatId },
+  );
+  const today = availability.data?.today;
+  const start = fromDate ?? today;
+
+  if (!profile)
+    return (
+      <Shell>
+        <p className="text-lg">{t("common.loading")}</p>
+      </Shell>
+    );
+
+  if (selected && boatId && availability.data) {
+    const day = availability.data.days.find((d) => d.date === selected.date);
+    const boat = profile.boats.find((b) => b.id === boatId)!;
+    return (
+      <Shell>
+        <ConfirmStep
+          selection={selected}
+          day={day}
+          boatName={boat.name}
+          craneSize={availability.data.crane?.size ?? "SMALL"}
+          deadlineHours={availability.data.changeDeadlineHours}
+          mode={changeId ? "move" : "new"}
+          onBack={() => setSelected(null)}
+          onSubmit={async (note) => {
+            setErrorKey(null);
+            try {
+              if (changeId) {
+                await changeBooking({ bookingId: changeId, ...selected });
+                navigate(`/bookings?changed=${changeId}`);
+                return;
+              }
+              const res = await createBooking({
+                boatId,
+                ...selected,
+                customerNote: note || undefined,
+              });
+              if (!res.needsPayment) {
+                navigate(`/bookings?booked=${res.bookingId}`);
+                return;
+              }
+              const { url } = await startCheckout({
+                bookingId: res.bookingId,
+                lang: lang === "en" ? "en" : "da",
+              });
+              window.location.assign(url);
+            } catch (err) {
+              setErrorKey(bookingErrorKey(err));
+              setSelected(null);
+              void availability.refetch();
+              throw err;
+            }
+          }}
+        />
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell>
+      <h1 className="mb-2 text-3xl font-bold">{t("booking.title")}</h1>
+      {changing && (
+        <p className="bg-muted mb-6 rounded-md p-4 text-lg">
+          {t("booking.changingFrom", {
+            date: `${formatDay(changing.date, lang)}, ${t(
+              `booking.periods.${changing.period}`,
+            ).toLowerCase()}`,
+          })}
+        </p>
+      )}
+      {errorKey && (
+        <p
+          role="alert"
+          className="border-destructive text-destructive mb-6 rounded-md border-2 p-4 text-lg font-medium"
+        >
+          {t(errorKey)}
+        </p>
+      )}
+
+      {!changeId && profile.boats.length > 1 && (
+        <section className="mb-8">
+          <h2 className="mb-3 text-xl font-semibold">
+            {t("booking.chooseBoat")}
+          </h2>
+          <div role="radiogroup" className="flex flex-col gap-3">
+            {profile.boats.map((b) => (
+              <ChoiceButton
+                key={b.id}
+                selected={b.id === boatId}
+                onClick={() => {
+                  setBoatId(b.id);
+                  setSelected(null);
+                }}
+              >
+                {b.name}
+              </ChoiceButton>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <h2 className="mb-1 text-xl font-semibold">{t("booking.chooseDay")}</h2>
+        {availability.data && (
+          <p className="text-muted-foreground mb-5 text-lg">
+            {t("booking.dayIntro", {
+              hours: availability.data.changeDeadlineHours,
+            })}
+          </p>
+        )}
+
+        {availability.isLoading && (
+          <p className="text-lg">{t("common.loading")}</p>
+        )}
+        {availability.data && !availability.data.crane && (
+          <p className="text-lg">{t("booking.noCrane")}</p>
+        )}
+
+        <ul className="flex flex-col gap-4">
+          {availability.data?.days.map((day) => (
+            <DayRow
+              key={day.date}
+              day={day}
+              isCurrent={(p) =>
+                changing?.date === day.date && changing.period === p
+              }
+              onPick={(period) => setSelected({ date: day.date, period })}
+            />
+          ))}
+        </ul>
+
+        {start && today && (
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            {start > today && (
+              <Button
+                variant="outline"
+                size="lg"
+                className="h-14 flex-1 text-lg"
+                onClick={() =>
+                  setFromDate(
+                    addDays(start, -DAYS_PER_PAGE) < today
+                      ? today
+                      : addDays(start, -DAYS_PER_PAGE),
+                  )
+                }
+              >
+                ← {t("booking.earlier")}
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="lg"
+              className="h-14 flex-1 text-lg"
+              onClick={() => setFromDate(addDays(start, DAYS_PER_PAGE))}
+            >
+              {t("booking.later")} →
+            </Button>
+          </div>
+        )}
+      </section>
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-12">
+      {children}
+    </main>
+  );
+}
+
+function DayRow({
+  day,
+  isCurrent,
+  onPick,
+}: {
+  day: DayAvailability;
+  isCurrent: (p: Period) => boolean;
+  onPick: (p: Period) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const allClosed = Object.values(day.periods).every(
+    (p) => p.status === "CLOSED",
+  );
+
+  if (allClosed) {
+    return (
+      <li className="text-muted-foreground px-1 text-base">
+        <span className="inline-block first-letter:uppercase">
+          {formatDay(day.date, lang)}
+        </span>{" "}
+        – {t("booking.closedDay")}
+      </li>
+    );
+  }
+
+  return (
+    <li className="border-border rounded-lg border p-4">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-xl font-semibold first-letter:uppercase">
+          {formatDay(day.date, lang)}
+        </h3>
+        {day.priceOre !== null && (
+          <span className="text-lg">
+            {day.priceOre === 0
+              ? t("booking.free")
+              : t("booking.price", {
+                  amount: formatKroner(day.priceOre, lang),
+                })}
+          </span>
+        )}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(["MORNING", "AFTERNOON"] as const).map((period) => {
+          const p = day.periods[period];
+          const bookable = BOOKABLE.includes(p.status) && !isCurrent(period);
+          return (
+            <button
+              key={period}
+              type="button"
+              disabled={!bookable}
+              onClick={() => onPick(period)}
+              className={cn(
+                "flex min-h-16 flex-col items-start justify-center rounded-md border-2 px-4 py-2 text-left transition-colors",
+                bookable
+                  ? "border-primary hover:bg-primary hover:text-primary-foreground"
+                  : "border-input bg-muted text-muted-foreground cursor-not-allowed",
+              )}
+            >
+              <span className="text-lg font-semibold">
+                {t(`booking.periods.${period}`)}
+                {p.startMinutes !== null && p.endMinutes !== null && (
+                  <span className="font-normal">
+                    {" "}
+                    {formatMinutes(p.startMinutes)}–
+                    {formatMinutes(p.endMinutes)}
+                  </span>
+                )}
+              </span>
+              <span
+                className={cn(
+                  "text-base",
+                  p.status === "FEW_LEFT" &&
+                    bookable &&
+                    "font-semibold text-amber-700",
+                )}
+              >
+                {t(`booking.status.${p.status}`)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </li>
+  );
+}
+
+function ConfirmStep({
+  selection,
+  day,
+  boatName,
+  craneSize,
+  deadlineHours,
+  mode,
+  onBack,
+  onSubmit,
+}: {
+  selection: Selection;
+  day: DayAvailability | undefined;
+  boatName: string;
+  craneSize: "SMALL" | "BIG";
+  deadlineHours: number;
+  mode: "new" | "move";
+  onBack: () => void;
+  onSubmit: (note: string) => Promise<void>;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const p = day?.periods[selection.period];
+  const price = day?.priceOre ?? 0;
+  const needsPayment = mode === "new" && price > 0;
+
+  const timeSentAt = useMemo(() => {
+    if (p?.startMinutes == null) return null;
+    const starts = localToUtc(
+      selection.date,
+      p.startMinutes,
+      "Europe/Copenhagen",
+    );
+    return new Date(starts.getTime() - deadlineHours * 3600_000);
+  }, [p?.startMinutes, selection.date, deadlineHours]);
+
+  const rows: Array<[string, string]> = [
+    [t("booking.confirm.date"), formatDay(selection.date, lang, true)],
+    [
+      t("booking.confirm.time"),
+      t("booking.confirm.timeValue", {
+        period: t(`booking.periods.${selection.period}`),
+        start: p?.startMinutes != null ? formatMinutes(p.startMinutes) : "",
+        end: p?.endMinutes != null ? formatMinutes(p.endMinutes) : "",
+      }),
+    ],
+    [t("booking.confirm.boat"), boatName],
+    [t("booking.confirm.crane"), t(`cranes.${craneSize}`)],
+  ];
+  if (mode === "new") {
+    rows.push([
+      t("booking.confirm.price"),
+      price === 0
+        ? t("booking.free")
+        : t("booking.price", { amount: formatKroner(price, lang) }),
+    ]);
+  }
+
+  return (
+    <>
+      <h1 className="mb-6 text-3xl font-bold">{t("booking.confirm.title")}</h1>
+      <dl className="divide-border border-border mb-6 divide-y rounded-md border text-lg">
+        {rows.map(([label, value]) => (
+          <div key={label} className="grid gap-1 px-4 py-3 sm:grid-cols-3">
+            <dt className="text-muted-foreground font-medium">{label}</dt>
+            <dd className="font-semibold first-letter:uppercase sm:col-span-2">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {timeSentAt && (
+        <p className="bg-muted mb-6 rounded-md p-4 text-lg">
+          {timeSentAt <= new Date()
+            ? t("booking.confirm.timeInfoNow")
+            : t("booking.confirm.timeInfo", {
+                date: formatInstant(timeSentAt, lang),
+              })}
+        </p>
+      )}
+      {mode === "new" && (
+        <div className="mb-8 flex flex-col gap-2">
+          <label htmlFor="note" className="text-lg font-semibold">
+            {t("booking.confirm.note")}
+            <span className="text-muted-foreground ml-2 text-base font-normal">
+              ({t("common.optional")})
+            </span>
+          </label>
+          <textarea
+            id="note"
+            className="border-input bg-background focus-visible:ring-ring h-24 w-full rounded-md border px-4 py-3 text-lg focus-visible:outline-none focus-visible:ring-2"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
+      )}
+      <div className="flex flex-col gap-3">
+        <Button
+          size="lg"
+          className="h-16 text-lg"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await onSubmit(note);
+            } catch {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy && needsPayment
+            ? t("booking.confirm.redirecting")
+            : needsPayment
+              ? t("booking.confirm.payButton", {
+                  amount: formatKroner(price, lang),
+                })
+              : mode === "move"
+                ? t("booking.confirm.moveButton")
+                : t("booking.confirm.confirmButton")}
+        </Button>
+        <Button
+          variant="outline"
+          size="lg"
+          className="h-14 text-lg"
+          onClick={onBack}
+          disabled={busy}
+        >
+          {t("booking.confirm.chooseAnother")}
+        </Button>
+      </div>
+    </>
+  );
+}

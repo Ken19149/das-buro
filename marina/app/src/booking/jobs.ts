@@ -1,8 +1,8 @@
 import { prisma } from "wasp/server";
 import type { ExpireHoldsJob, LockBlocksJob } from "wasp/server/jobs";
-import { changeDeadline, startMinutesFor } from "./engine";
+import { changeDeadline } from "./engine";
 import { sendTimeAssignedEmail } from "./emails";
-import { liveBookings, loadSettings, lockBlock, tidyBlock } from "./queue";
+import { loadSettings, lockBlock, lockQueue, tidyBlock } from "./queue";
 import { addDays, fromDateKey, toDateKey, todayKey } from "./time";
 
 /** Every minute: release places held by unpaid bookings whose time ran out. */
@@ -66,17 +66,7 @@ export const lockBlocksJob: LockBlocksJob<
         where: { id: block.id },
       });
       if (fresh.lockedAt) return; // another run got here first
-      await tidyBlock(tx, fresh, now); // final compaction
-      for (const b of await liveBookings(tx, block.id, now)) {
-        await tx.booking.update({
-          where: { id: b.id },
-          data: { assignedStartMinutes: startMinutesFor(fresh, b.slotOffset) },
-        });
-      }
-      await tx.block.update({
-        where: { id: block.id },
-        data: { lockedAt: now },
-      });
+      await lockQueue(tx, fresh, now);
     });
     locked++;
   }
