@@ -1,63 +1,79 @@
 import { describe, expect, it } from "vitest";
-import { pickCrane, type CraneLimits } from "./cranes";
+import { needsWidth, pickCrane, type CraneLimits } from "./cranes";
 
-const small: CraneLimits = {
-  id: "s",
-  name: "Lille kran",
+// The marina's cranes per its website: yellow < 8 t and ≤ 3.75 m wide,
+// red < 20 t and ≤ 4.65 m wide.
+const yellow: CraneLimits = {
+  id: "y",
+  name: "Gul kran",
   size: "SMALL",
-  maxBoatWeightKg: 3000,
-  maxBoatLengthCm: 2000,
+  maxBoatWeightKg: 8000,
+  maxBoatWidthCm: 375,
+  maxBoatLengthCm: null,
   isActive: true,
   sortOrder: 1,
 };
-const big: CraneLimits = {
-  id: "b",
-  name: "Stor kran",
+const red: CraneLimits = {
+  id: "r",
+  name: "Rød kran",
   size: "BIG",
-  maxBoatWeightKg: 8000,
-  maxBoatLengthCm: 2000,
+  maxBoatWeightKg: 20000,
+  maxBoatWidthCm: 465,
+  maxBoatLengthCm: null,
   isActive: true,
   sortOrder: 2,
 };
-const cranes = [big, small]; // deliberately unsorted
+const cranes = [red, yellow]; // deliberately unsorted
+const boat = (weightKg: number, widthCm: number | null) => ({
+  weightKg,
+  widthCm,
+  lengthCm: 900,
+});
 
 describe("pickCrane", () => {
-  it("picks the small crane for light boats", () => {
-    expect(pickCrane({ weightKg: 1500, lengthCm: 700 }, cranes)?.id).toBe("s");
+  it("picks the yellow crane for light, narrow boats", () => {
+    expect(pickCrane(boat(3000, 300), cranes)?.id).toBe("y");
   });
 
-  it("treats the limit as inclusive", () => {
-    expect(pickCrane({ weightKg: 3000, lengthCm: 700 }, cranes)?.id).toBe("s");
+  it("treats limits as inclusive", () => {
+    expect(pickCrane(boat(8000, 375), cranes)?.id).toBe("y");
   });
 
-  it("picks the big crane above the small limit", () => {
-    expect(pickCrane({ weightKg: 3001, lengthCm: 700 }, cranes)?.id).toBe("b");
+  it("picks the red crane above the yellow weight limit", () => {
+    expect(pickCrane(boat(8001, 300), cranes)?.id).toBe("r");
   });
 
-  it("returns null when no crane can lift the boat", () => {
-    expect(pickCrane({ weightKg: 8001, lengthCm: 700 }, cranes)).toBeNull();
+  it("picks the red crane for a light boat that is too wide for yellow", () => {
+    expect(pickCrane(boat(2000, 400), cranes)?.id).toBe("r");
   });
 
-  it("respects length limits too", () => {
-    const shortSmall = { ...small, maxBoatLengthCm: 800 };
-    expect(
-      pickCrane({ weightKg: 1000, lengthCm: 900 }, [shortSmall, big])?.id,
-    ).toBe("b");
+  it("returns null above 20 t", () => {
+    expect(pickCrane(boat(20001, 300), cranes)).toBeNull();
   });
 
-  it("uses the staff override even if a smaller crane fits", () => {
-    expect(
-      pickCrane(
-        { weightKg: 1000, lengthCm: 700, craneSizeOverride: "BIG" },
-        cranes,
-      )?.id,
-    ).toBe("b");
+  it("returns null above 4.65 m wide", () => {
+    expect(pickCrane(boat(5000, 466), cranes)).toBeNull();
+  });
+
+  it("respects a length limit when set", () => {
+    const short = { ...yellow, maxBoatLengthCm: 800 };
+    expect(pickCrane(boat(3000, 300), [short, red])?.id).toBe("r");
   });
 
   it("ignores inactive cranes", () => {
-    const offline = { ...small, isActive: false };
+    const off = { ...yellow, isActive: false };
+    expect(pickCrane(boat(1000, 250), [off, red])?.id).toBe("r");
+  });
+
+  it("uses the staff override", () => {
     expect(
-      pickCrane({ weightKg: 1000, lengthCm: 700 }, [offline, big])?.id,
-    ).toBe("b");
+      pickCrane({ ...boat(1000, 250), craneSizeOverride: "BIG" }, cranes)?.id,
+    ).toBe("r");
+  });
+
+  it("doesn't guess when the width is missing", () => {
+    expect(pickCrane(boat(1000, null), cranes)).toBeNull();
+    expect(needsWidth(boat(1000, null), cranes)).toBe(true);
+    expect(needsWidth(boat(1000, 250), cranes)).toBe(false);
   });
 });

@@ -196,30 +196,38 @@ export function availability(args: {
 }
 
 // --- Pricing -----------------------------------------------------------------
+// From the marina's tariff sheet: residents ("hjemmehørende", i.e. members who
+// pay the port fee) get a number of free lifts per calendar year depending on
+// full or half port fee; further lifts cost the resident extra-lift price.
+// Non-residents pay the crane's own price. All numbers live in Settings/Crane.
 
+/** A lifting season, repeating every year. Inclusive; may wrap the new year. */
 export type SeasonInput = {
-  type: "MAIN" | "OFF";
-  startDate: DateKey;
-  endDate: DateKey; // inclusive
+  startMonth: number;
+  startDay: number;
+  endMonth: number;
+  endDay: number;
 };
 
-export type PriceInput = {
-  seasonType: "MAIN" | "OFF";
-  customerType: "MEMBER" | "NON_MEMBER";
-  craneSize: "SMALL" | "BIG";
-  amountOre: number;
-};
-
-/** Season covering the date; dates outside every season count as MAIN. */
+/** MAIN inside any lifting season, OFF otherwise. */
 export function seasonTypeFor(
   date: DateKey,
   seasons: SeasonInput[],
 ): "MAIN" | "OFF" {
-  return (
-    seasons.find((s) => s.startDate <= date && date <= s.endDate)?.type ??
-    "MAIN"
-  );
+  const md = Number(date.slice(5, 7)) * 100 + Number(date.slice(8, 10));
+  const inside = seasons.some((s) => {
+    const start = s.startMonth * 100 + s.startDay;
+    const end = s.endMonth * 100 + s.endDay;
+    return start <= end ? md >= start && md <= end : md >= start || md <= end;
+  });
+  return inside ? "MAIN" : "OFF";
 }
+
+export type Membership = {
+  status: "ACTIVE" | "INACTIVE";
+  validUntil: DateKey | null;
+  portFee: "FULL" | "HALF";
+};
 
 /** Member on that date: active membership, valid through the booking date. */
 export function isMemberOn(
@@ -236,27 +244,59 @@ export function isMemberOn(
   );
 }
 
-export function quote(args: {
-  date: DateKey;
-  craneSize: "SMALL" | "BIG";
-  isMember: boolean;
+export type PricingRules = {
+  residentExtraLiftOre: number;
+  freeLiftsFullPortFee: number;
+  freeLiftsHalfPortFee: number;
+  freeLiftsInOffSeason: boolean;
   seasons: SeasonInput[];
-  prices: PriceInput[];
-}): {
+};
+
+export function freeLiftsPerYear(
+  portFee: "FULL" | "HALF",
+  rules: Pick<PricingRules, "freeLiftsFullPortFee" | "freeLiftsHalfPortFee">,
+): number {
+  return portFee === "FULL"
+    ? rules.freeLiftsFullPortFee
+    : rules.freeLiftsHalfPortFee;
+}
+
+export type Quote = {
   seasonType: "MAIN" | "OFF";
   customerType: "MEMBER" | "NON_MEMBER";
   amountOre: number;
-} | null {
-  const seasonType = seasonTypeFor(args.date, args.seasons);
-  const customerType = args.isMember ? "MEMBER" : "NON_MEMBER";
-  const price = args.prices.find(
-    (p) =>
-      p.seasonType === seasonType &&
-      p.customerType === customerType &&
-      p.craneSize === args.craneSize,
-  );
-  // No price configured → can't book (staff must set prices first).
-  return price
-    ? { seasonType, customerType, amountOre: price.amountOre }
-    : null;
+  freeLift: boolean;
+};
+
+/**
+ * Price of one lift. `freeLiftsUsed` = the customer's free lifts already
+ * taken in the booking date's calendar year (excluding the booking being
+ * priced, when moving one).
+ */
+export function quote(args: {
+  date: DateKey;
+  crane: { nonResidentPriceOre: number };
+  membership: Membership | null;
+  freeLiftsUsed: number;
+  rules: PricingRules;
+}): Quote {
+  const seasonType = seasonTypeFor(args.date, args.rules.seasons);
+  if (!args.membership || !isMemberOn(args.date, args.membership)) {
+    return {
+      seasonType,
+      customerType: "NON_MEMBER",
+      amountOre: args.crane.nonResidentPriceOre,
+      freeLift: false,
+    };
+  }
+  const allowance = freeLiftsPerYear(args.membership.portFee, args.rules);
+  const free =
+    (seasonType === "MAIN" || args.rules.freeLiftsInOffSeason) &&
+    args.freeLiftsUsed < allowance;
+  return {
+    seasonType,
+    customerType: "MEMBER",
+    amountOre: free ? 0 : args.rules.residentExtraLiftOre,
+    freeLift: free,
+  };
 }

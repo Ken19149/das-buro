@@ -3,6 +3,7 @@ import express from "express";
 import type Stripe from "stripe";
 import { env, prisma, type MiddlewareConfigFn } from "wasp/server";
 import type { StripeWebhook } from "wasp/server/api";
+import { sendBookingConfirmation } from "../booking/emails";
 import { compactBlock, lockBlock } from "../booking/queue";
 import { refundPayment } from "./refunds";
 import { stripe } from "./stripe";
@@ -19,7 +20,12 @@ export const stripeWebhookMiddleware: MiddlewareConfigFn = (
   return middlewareConfig;
 };
 
-type FollowUp = { refundPaymentIntent?: string; bookingId: string };
+type FollowUp = {
+  bookingId: string;
+  refundPaymentIntent?: string;
+  /** Payment confirmed the booking: send the confirmation email. */
+  confirmed?: boolean;
+};
 
 export const stripeWebhook: StripeWebhook = async (req, res) => {
   let event: Stripe.Event;
@@ -39,7 +45,8 @@ export const stripeWebhook: StripeWebhook = async (req, res) => {
 
   try {
     const followUp = await handleEvent(event);
-    // External calls (refunds) only after our own state is committed.
+    // External calls (refunds, email) only after our own state is committed.
+    if (followUp?.confirmed) await sendBookingConfirmation(followUp.bookingId);
     if (followUp?.refundPaymentIntent) {
       await refundPayment(
         followUp.bookingId,
@@ -112,7 +119,7 @@ async function handleEvent(event: Stripe.Event): Promise<FollowUp | null> {
             },
           });
           await audit(tx, fresh.id, "payment.paid", { event: event.id });
-          return null;
+          return { bookingId: fresh.id, confirmed: true };
         }
         if (fresh.paymentStatus === "PAID") return null; // already applied
         // Paid, but the place was released meanwhile (cancelled/expired):

@@ -24,7 +24,7 @@ export function UserMenuItems({
             <WaspRouterLink
               to={item.to}
               onClick={onItemClick}
-              className="text-foreground hover:bg-accent hover:text-accent-foreground flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium leading-7 transition-colors"
+              className="text-foreground hover:bg-accent hover:text-accent-foreground flex items-center gap-3 rounded-lg px-3 py-3 text-lg font-medium leading-7 transition-colors"
             >
               <item.icon size="1.1rem" />
               {t(item.name)}
@@ -38,7 +38,7 @@ export function UserMenuItems({
             logout();
             onItemClick?.();
           }}
-          className="text-foreground hover:bg-accent hover:text-accent-foreground flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium leading-7 transition-colors"
+          className="text-foreground hover:bg-accent hover:text-accent-foreground flex items-center gap-3 rounded-lg px-3 py-3 text-lg font-medium leading-7 transition-colors"
         >
           <LogOut size="1.1rem" />
           {t("nav.logOut")}

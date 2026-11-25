@@ -13,7 +13,7 @@ import {
 import { throttleWithTrailingInvocation } from "../../../shared/utils";
 import { UserDropdown } from "../../../user/UserDropdown";
 import { UserMenuItems } from "../../../user/UserMenuItems";
-import logo from "../../static/logo.svg";
+import logo from "../../static/logo.png";
 import { cn } from "../../utils";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "../LanguageSwitcher";
@@ -46,17 +46,19 @@ export function NavBar({
 
   return (
     <>
+      {/* The "dark" class gives the bar the dark palette (white text) on a
+          marina-navy background, so it stands out from the white page. */}
       <header
         className={cn(
-          "sticky top-0 z-50 transition-all duration-300",
+          "dark sticky top-0 z-50 transition-all duration-300",
           isScrolled && "top-4",
         )}
       >
         <div
-          className={cn("transition-all duration-300", {
-            "bg-background/90 border-border mx-4 rounded-full border pr-2 shadow-lg backdrop-blur-lg md:mx-20 lg:pr-0":
+          className={cn("text-foreground transition-all duration-300", {
+            "mx-4 rounded-full border border-white/15 bg-[hsl(210_100%_13%)]/95 pr-2 shadow-lg backdrop-blur-lg md:mx-20 lg:pr-0":
               isScrolled,
-            "bg-background/80 border-border mx-0 border-b backdrop-blur-lg":
+            "mx-0 border-b border-white/10 bg-[hsl(210_100%_13%)] shadow-md":
               !isScrolled,
           })}
         >
@@ -80,8 +82,8 @@ export function NavBar({
                   className={cn(
                     "text-foreground font-semibold leading-6 transition-all duration-300",
                     {
-                      "ml-2 text-sm": !isScrolled,
-                      "ml-2 text-xs": isScrolled,
+                      "ml-3 text-2xl": !isScrolled,
+                      "ml-3 text-xl": isScrolled,
                     },
                   )}
                 >
@@ -120,8 +122,8 @@ function NavBarDesktopUserDropdown({ isScrolled }: { isScrolled: boolean }) {
           className={cn(
             "ml-3 font-semibold leading-6 transition-all duration-300",
             {
-              "text-sm": !isScrolled,
-              "text-xs": isScrolled,
+              "text-xl": !isScrolled,
+              "text-lg": isScrolled,
             },
           )}
         >
@@ -169,8 +171,8 @@ function NavBarMobileMenu({
             <span className="sr-only">Open main menu</span>
             <Menu
               className={cn("transition-all duration-300", {
-                "size-8 p-1": !isScrolled,
-                "size-6 p-0.5": isScrolled,
+                "size-11 p-1": !isScrolled,
+                "size-10 p-1": isScrolled,
               })}
               aria-hidden="true"
             />
@@ -193,8 +195,8 @@ function NavBarMobileMenu({
               <div className="py-6">
                 {isUserLoading ? null : !user ? (
                   <WaspRouterLink to={routes.LoginRoute.to}>
-                    <div className="text-foreground hover:text-primary flex items-center justify-end transition-colors duration-300 ease-in-out">
-                      {t("nav.logIn")} <LogIn size="1.1rem" className="ml-1" />
+                    <div className="text-foreground hover:text-primary flex items-center justify-end text-xl transition-colors duration-300 ease-in-out">
+                      {t("nav.logIn")} <LogIn size="1.4rem" className="ml-2" />
                     </div>
                   </WaspRouterLink>
                 ) : (
@@ -223,9 +225,9 @@ function renderNavigationItems(
   setMobileMenuOpen?: Dispatch<SetStateAction<boolean>>,
 ) {
   const menuStyles = cn({
-    "block rounded-lg px-3 py-2 text-sm font-medium leading-7 text-foreground hover:bg-accent hover:text-accent-foreground transition-colors":
+    "block rounded-lg px-3 py-3 text-xl font-medium leading-7 text-foreground hover:bg-accent hover:text-accent-foreground transition-colors":
       !!setMobileMenuOpen,
-    "text-sm font-normal leading-6 text-foreground duration-300 ease-in-out hover:text-primary transition-colors":
+    "text-xl font-medium leading-6 text-foreground duration-300 ease-in-out hover:text-primary transition-colors":
       !setMobileMenuOpen,
   });
 
@@ -248,9 +250,9 @@ function renderNavigationItems(
 function NavLogo({ isScrolled }: { isScrolled: boolean }) {
   return (
     <img
-      className={cn("rounded-md transition-all duration-500", {
-        "size-8": !isScrolled,
-        "size-7": isScrolled,
+      className={cn("rounded-full transition-all duration-500", {
+        "size-12": !isScrolled,
+        "size-10": isScrolled,
       })}
       src={logo}
       alt="Holbæk Marina"

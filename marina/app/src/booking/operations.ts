@@ -10,11 +10,13 @@ import * as z from "zod";
 import { requireUser } from "../server/auth";
 import { expireCheckoutSession, refundPayment } from "../payment/refunds";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
-import { pickCrane, type CraneSize } from "../shared/cranes";
-import { isStaff } from "../shared/roles";
+import { needsWidth, pickCrane, type CraneSize } from "../shared/cranes";
+import { sendBookingConfirmationSoon, sendBookingCancelledSoon } from "./emails";
+import { isAdmin } from "../shared/roles";
 import {
   availability,
   changeDeadline,
+  freeLiftsPerYear,
   isMemberOn,
   nextOffset,
   PERIODS,
@@ -23,14 +25,19 @@ import {
   startMinutesFor,
   type Availability,
   type BlockShape,
+  type Membership,
   type Period,
+  type PricingRules,
 } from "./engine";
 import {
   liveBookings,
   liveBookingWhere,
+  freeLiftsUsed,
   loadClosures,
-  loadPricing,
+  loadMembership,
+  loadPricingRules,
   loadSettings,
+  lockCustomer,
   loadTemplates,
   ensureBlock,
   lockQueueIfDue,
@@ -52,7 +59,7 @@ export type BookingErrorCode =
   | "NOT_BOOKABLE"
   | "FULL"
   | "ALREADY_BOOKED"
-  | "NO_PRICE"
+  | "NEEDS_WIDTH"
   | "TOO_LATE_TO_CHANGE"
   | "PRICE_DIFFERS";
 
@@ -63,22 +70,43 @@ function bookingError(status: number, code: BookingErrorCode): HttpError {
 const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const periodSchema = z.enum(["MORNING", "AFTERNOON"]);
 
-async function loadOwnBoat(userId: string, boatId: string) {
+/** The boat, if it belongs to the user (staff may load any customer's boat). */
+async function loadOwnBoat(
+  user: { id: string; role: "CUSTOMER" | "OPERATOR" | "ADMIN" },
+  boatId: string,
+) {
   const boat = await prisma.boat.findFirst({
-    where: { id: boatId, ownerId: userId, archivedAt: null },
+    where: {
+      id: boatId,
+      archivedAt: null,
+      ...(isAdmin(user) ? {} : { ownerId: user.id }),
+    },
   });
   if (!boat) throw new HttpError(404, "Boat not found");
   return boat;
 }
 
-async function memberStatusFor(userId: string) {
-  const m = await prisma.membership.findUnique({ where: { userId } });
-  return m
-    ? {
-        status: m.status,
-        validUntil: m.validUntil ? toDateKey(m.validUntil) : null,
-      }
-    : null;
+/** Current price of a lift for this customer on that date. */
+async function quoteFor(
+  db: Parameters<typeof freeLiftsUsed>[0],
+  args: {
+    customerId: string;
+    date: DateKey;
+    crane: { nonResidentPriceOre: number };
+    membership: Membership | null;
+    rules: PricingRules;
+    excludeBookingId?: string;
+  },
+) {
+  const used = args.membership
+    ? await freeLiftsUsed(
+        db,
+        args.customerId,
+        Number(args.date.slice(0, 4)),
+        args.excludeBookingId,
+      )
+    : 0;
+  return quote({ ...args, freeLiftsUsed: used });
 }
 
 // ---------------------------------------------------------------------------
@@ -93,7 +121,9 @@ const availabilityArgs = z.object({
 
 export type DayAvailability = {
   date: DateKey;
-  priceOre: number | null; // null = no price configured
+  priceOre: number;
+  /** The lift would use one of the resident's free lifts. */
+  freeLift: boolean;
   periods: Record<
     Period,
     {
@@ -101,12 +131,18 @@ export type DayAvailability = {
       bookingsLeft: number;
       startMinutes: number | null;
       endMinutes: number | null;
+      /** Where a new booking would land now (it can only move earlier). */
+      estimatedStartMinutes: number | null;
     }
   >;
 };
 
 export type AvailabilityResult = {
   crane: { name: string; size: CraneSize } | null;
+  /** No crane because the boat's width is missing (older registrations). */
+  needsWidth: boolean;
+  /** Free lifts left per calendar year shown, for residents. */
+  freeLifts: Array<{ year: number; allowance: number; left: number }> | null;
   today: DateKey;
   changeDeadlineHours: number;
   days: DayAvailability[];
@@ -118,7 +154,7 @@ export const getAvailability: GetAvailability<
 > = async (rawArgs, context) => {
   const user = requireUser(context.user);
   const args = ensureArgsSchemaOrThrowHttpError(availabilityArgs, rawArgs);
-  const boat = await loadOwnBoat(user.id, args.boatId);
+  const boat = await loadOwnBoat(user, args.boatId);
   const now = new Date();
 
   const [settings, cranes] = await Promise.all([
@@ -130,6 +166,8 @@ export const getAvailability: GetAvailability<
   if (!crane) {
     return {
       crane: null,
+      needsWidth: needsWidth(boat, cranes),
+      freeLifts: null,
       today,
       changeDeadlineHours: settings.changeDeadlineHours,
       days: [],
@@ -140,11 +178,11 @@ export const getAvailability: GetAvailability<
   const to = addDays(from, args.days - 1);
   const horizonEnd = addDays(today, settings.bookingHorizonDays);
 
-  const [templates, closures, pricing, membership, blocks] = await Promise.all([
+  const [templates, closures, rules, membership, blocks] = await Promise.all([
     loadTemplates(prisma),
     loadClosures(prisma, fromDateKey(from), fromDateKey(to)),
-    loadPricing(prisma),
-    memberStatusFor(user.id),
+    loadPricingRules(prisma),
+    loadMembership(prisma, boat.ownerId),
     prisma.block.findMany({
       where: {
         craneId: crane.id,
@@ -162,13 +200,21 @@ export const getAvailability: GetAvailability<
     blocks.map((b) => [`${toDateKey(b.date)}|${b.period}`, b]),
   );
 
+  // Free lifts already used, per calendar year in the range.
+  const years = [...new Set([from, to].map((d) => Number(d.slice(0, 4))))];
+  const used = new Map<number, number>();
+  if (membership)
+    for (const y of years)
+      used.set(y, await freeLiftsUsed(prisma, boat.ownerId, y));
+
   const days: DayAvailability[] = [];
   for (let date = from; date <= to; date = addDays(date, 1)) {
     const q = quote({
       date,
-      craneSize: crane.size,
-      isMember: isMemberOn(date, membership),
-      ...pricing,
+      crane,
+      membership,
+      freeLiftsUsed: used.get(Number(date.slice(0, 4))) ?? 0,
+      rules,
     });
     const periods = {} as DayAvailability["periods"];
     for (const period of PERIODS) {
@@ -194,13 +240,29 @@ export const getAvailability: GetAvailability<
         ...a,
         startMinutes: shape?.startMinutes ?? null,
         endMinutes: shape?.endMinutes ?? null,
+        estimatedStartMinutes:
+          shape && (a.status === "AVAILABLE" || a.status === "FEW_LEFT")
+            ? startMinutesFor(shape, nextOffset(live))
+            : null,
       };
     }
-    days.push({ date, priceOre: q?.amountOre ?? null, periods });
+    days.push({ date, priceOre: q.amountOre, freeLift: q.freeLift, periods });
   }
 
   return {
     crane: { name: crane.name, size: crane.size },
+    needsWidth: false,
+    freeLifts:
+      membership && isMemberOn(from, membership)
+        ? years.map((year) => {
+            const allowance = freeLiftsPerYear(membership.portFee, rules);
+            return {
+              year,
+              allowance,
+              left: Math.max(0, allowance - (used.get(year) ?? 0)),
+            };
+          })
+        : null,
     today,
     changeDeadlineHours: settings.changeDeadlineHours,
     days,
@@ -242,7 +304,10 @@ export const createBooking: CreateBooking<
 > = async (rawArgs, context) => {
   const user = requireUser(context.user);
   const args = ensureArgsSchemaOrThrowHttpError(createArgs, rawArgs);
-  const boat = await loadOwnBoat(user.id, args.boatId);
+  const boat = await prisma.boat.findFirst({
+    where: { id: args.boatId, ownerId: user.id, archivedAt: null },
+  });
+  if (!boat) throw new HttpError(404, "Boat not found");
   return placeBooking({
     customerId: user.id,
     boat,
@@ -258,12 +323,15 @@ export async function placeBooking(args: {
     id: string;
     weightKg: number;
     lengthCm: number;
+    widthCm: number | null;
     craneSizeOverride: CraneSize | null;
   };
   date: DateKey;
   period: Period;
   customerNote?: string;
   createdById: string | null;
+  /** Booked by staff (phone): confirmed at once, any price is settled at the office. */
+  byStaff?: { staffNote?: string };
 }): Promise<CreateBookingResult> {
   const now = new Date();
   const settings = await loadSettings(prisma);
@@ -275,24 +343,33 @@ export async function placeBooking(args: {
     throw bookingError(409, "NOT_BOOKABLE");
   }
 
-  const crane = pickCrane(args.boat, await prisma.crane.findMany());
-  if (!crane) throw bookingError(409, "NO_CRANE");
+  const cranes = await prisma.crane.findMany();
+  const crane = pickCrane(args.boat, cranes);
+  if (!crane)
+    throw bookingError(
+      409,
+      needsWidth(args.boat, cranes) ? "NEEDS_WIDTH" : "NO_CRANE",
+    );
 
-  const [templates, closures, pricing, membership] = await Promise.all([
+  const [templates, closures, rules, membership] = await Promise.all([
     loadTemplates(prisma),
     loadClosures(prisma, fromDateKey(args.date), fromDateKey(args.date)),
-    loadPricing(prisma),
-    memberStatusFor(args.customerId),
+    loadPricingRules(prisma),
+    loadMembership(prisma, args.customerId),
   ]);
-  const q = quote({
-    date: args.date,
-    craneSize: crane.size,
-    isMember: isMemberOn(args.date, membership),
-    ...pricing,
-  });
-  if (!q) throw bookingError(409, "NO_PRICE");
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
+    // Price inside the transaction, with the customer locked, so two
+    // bookings at once can't both use the last free lift.
+    await lockCustomer(tx, args.customerId);
+    const q = await quoteFor(tx, {
+      customerId: args.customerId,
+      date: args.date,
+      crane,
+      membership,
+      rules,
+    });
+
     // Get or create the block (snapshot of the template's hours). Safe when
     // many people book the first slot of a block at the same moment.
     const shape = scheduledBlock(
@@ -345,7 +422,7 @@ export async function placeBooking(args: {
     if (duplicate) throw bookingError(409, "ALREADY_BOOKED");
 
     const slotOffset = nextOffset(live);
-    const needsPayment = q.amountOre > 0;
+    const needsPayment = q.amountOre > 0 && !args.byStaff;
     const booking = await tx.booking.create({
       data: {
         blockId: block.id,
@@ -364,8 +441,14 @@ export async function placeBooking(args: {
         customerType: q.customerType,
         seasonType: q.seasonType,
         priceOre: q.amountOre,
-        paymentStatus: needsPayment ? "PENDING" : "NOT_REQUIRED",
+        freeLift: q.freeLift,
+        paymentStatus: needsPayment
+          ? "PENDING"
+          : args.byStaff && q.amountOre > 0
+            ? "OFFICE"
+            : "NOT_REQUIRED",
         customerNote: args.customerNote || null,
+        staffNote: args.byStaff?.staffNote || null,
         createdById: args.createdById,
       },
     });
@@ -381,11 +464,15 @@ export async function placeBooking(args: {
           crane: crane.name,
           slotOffset,
           priceOre: q.amountOre,
+          freeLift: q.freeLift,
+          byStaff: !!args.byStaff,
         },
       },
     });
     return { bookingId: booking.id, needsPayment, priceOre: q.amountOre };
   });
+  if (!result.needsPayment) sendBookingConfirmationSoon(result.bookingId);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -407,7 +494,7 @@ export const cancelBooking: CancelBooking<
     where: { id: bookingId },
     include: { block: true },
   });
-  if (!booking || (booking.customerId !== user.id && !isStaff(user))) {
+  if (!booking || (booking.customerId !== user.id && !isAdmin(user))) {
     throw new HttpError(404, "Booking not found");
   }
   if (booking.status !== "CONFIRMED" && booking.status !== "HELD") {
@@ -421,8 +508,10 @@ export const cancelBooking: CancelBooking<
     settings.changeDeadlineHours,
     settings.timeZone,
   );
-  const byStaff = isStaff(user) && booking.customerId !== user.id;
-  // Staff may cancel any time (e.g. weather); customers only before the deadline.
+  // Admins (harbour office) may cancel any time, e.g. for weather or a
+  // breakdown, including bookings they made for themselves. Customers only
+  // before the deadline.
+  const byStaff = isAdmin(user);
   if (!byStaff && now >= deadline)
     throw bookingError(409, "TOO_LATE_TO_CHANGE");
 
@@ -465,6 +554,9 @@ export const cancelBooking: CancelBooking<
       byStaff ? "cancelled_by_staff" : "cancelled_before_deadline",
     );
   }
+  // Tell the customer when the office cancelled for them.
+  if (byStaff && booking.customerId !== user.id)
+    sendBookingCancelledSoon(booking.id, refundable);
   return { refunded: refundable };
 };
 
@@ -498,7 +590,7 @@ export const changeBooking: ChangeBooking<
     where: { id: args.bookingId },
     include: { block: true, boat: true },
   });
-  if (!booking || (booking.customerId !== user.id && !isStaff(user))) {
+  if (!booking || (booking.customerId !== user.id && !isAdmin(user))) {
     throw new HttpError(404, "Booking not found");
   }
   if (booking.status !== "CONFIRMED") throw bookingError(409, "NOT_BOOKABLE");
@@ -509,30 +601,38 @@ export const changeBooking: ChangeBooking<
     settings.changeDeadlineHours,
     settings.timeZone,
   );
-  if (!isStaff(user) && now >= deadline)
+  if (!isAdmin(user) && now >= deadline)
     throw bookingError(409, "TOO_LATE_TO_CHANGE");
   if (args.date < today || args.date > horizonEnd)
     throw bookingError(409, "NOT_BOOKABLE");
 
-  const crane = pickCrane(booking.boat, await prisma.crane.findMany());
-  if (!crane) throw bookingError(409, "NO_CRANE");
-  const [templates, closures, pricing, membership] = await Promise.all([
+  const cranes = await prisma.crane.findMany();
+  const crane = pickCrane(booking.boat, cranes);
+  if (!crane)
+    throw bookingError(
+      409,
+      needsWidth(booking.boat, cranes) ? "NEEDS_WIDTH" : "NO_CRANE",
+    );
+  const [templates, closures, rules, membership] = await Promise.all([
     loadTemplates(prisma),
     loadClosures(prisma, fromDateKey(args.date), fromDateKey(args.date)),
-    loadPricing(prisma),
-    memberStatusFor(booking.customerId),
+    loadPricingRules(prisma),
+    loadMembership(prisma, booking.customerId),
   ]);
-  const q = quote({
-    date: args.date,
-    craneSize: crane.size,
-    isMember: isMemberOn(args.date, membership),
-    ...pricing,
-  });
-  if (!q) throw bookingError(409, "NO_PRICE");
-  if (q.amountOre !== booking.priceOre)
-    throw bookingError(409, "PRICE_DIFFERS");
 
   await prisma.$transaction(async (tx) => {
+    await lockCustomer(tx, booking.customerId);
+    const q = await quoteFor(tx, {
+      customerId: booking.customerId,
+      date: args.date,
+      crane,
+      membership,
+      rules,
+      excludeBookingId: booking.id,
+    });
+    if (q.amountOre !== booking.priceOre)
+      throw bookingError(409, "PRICE_DIFFERS");
+
     const shape = scheduledBlock(
       args.date,
       args.period,
@@ -588,6 +688,7 @@ export const changeBooking: ChangeBooking<
         blockId: target.id,
         slotOffset,
         slotCount: crane.slotsPerBooking,
+        freeLift: q.freeLift,
         assignedStartMinutes: target.lockedAt
           ? startMinutesFor(target, slotOffset)
           : null,
@@ -629,11 +730,16 @@ export type MyBooking = {
   blockEndMinutes: number;
   /** Unpaid booking whose place is still held: show "Pay now". */
   canPay: boolean;
+  /** Current place in the queue as a time; can only move earlier until locked. */
+  estimatedStartMinutes: number | null;
   /** Exact start time; null until the queue locks at the change deadline. */
   startMinutes: number | null;
   changeDeadline: Date;
   canChange: boolean;
   holdExpiresAt: Date | null;
+  /** Cancelled by the harbour office (not by the customer). */
+  cancelledByOffice: boolean;
+  cancelledAt: Date | null;
 };
 
 export type MyBookingsResult = {
@@ -655,8 +761,9 @@ export const getMyBookings: GetMyBookings<void, MyBookingsResult> = async (
   const rows = await prisma.booking.findMany({
     where: {
       customerId: user.id,
-      status: { in: ["HELD", "CONFIRMED", "COMPLETED", "NO_SHOW"] },
-      block: { date: { gte: fromDateKey(addDays(today, -30)) } },
+      // Everything the customer should see, history included. Unpaid holds
+      // that ran out (EXPIRED) are left out: they were never real bookings.
+      status: { in: ["HELD", "CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELLED"] },
       OR: [{ status: { not: "HELD" } }, { holdExpiresAt: { gt: now } }],
     },
     include: { block: { include: { crane: true } }, boat: true },
@@ -688,11 +795,18 @@ export const getMyBookings: GetMyBookings<void, MyBookingsResult> = async (
         b.paymentStatus === "PENDING" &&
         !!b.holdExpiresAt &&
         b.holdExpiresAt > now,
+      estimatedStartMinutes:
+        b.slotOffset !== null ? startMinutesFor(b.block, b.slotOffset) : null,
       startMinutes: b.assignedStartMinutes,
       changeDeadline: deadline,
       canChange:
         (b.status === "CONFIRMED" || b.status === "HELD") && now < deadline,
       holdExpiresAt: b.holdExpiresAt,
+      cancelledByOffice:
+        b.status === "CANCELLED" &&
+        !!b.cancelledById &&
+        b.cancelledById !== b.customerId,
+      cancelledAt: b.cancelledAt,
     };
   });
   return {

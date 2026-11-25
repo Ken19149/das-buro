@@ -409,7 +409,7 @@ function DoneStep({ profile }: { profile: MyProfile }) {
             {b.crane
               ? t("onboarding.done.craneFor", {
                   boat: b.name,
-                  crane: t(`cranes.${b.crane.size}`),
+                  crane: b.crane.name,
                 })
               : t("onboarding.done.noCrane", { boat: b.name })}
           </li>

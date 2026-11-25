@@ -16,18 +16,47 @@ const BOAT_TYPES = ["SAILBOAT", "MOTORBOAT", "OTHER"] as const;
 export function BoatForm({
   submitLabel,
   onSubmit,
+  initial,
 }: {
   submitLabel: string;
   onSubmit: (boat: BoatInput) => Promise<void>;
+  /** Existing boat when editing (older boats may lack a width). */
+  initial?: Omit<BoatInput, "widthCm"> & { widthCm: number | null };
 }) {
-  const { t } = useTranslation();
-  const [name, setName] = useState("");
-  const [type, setType] = useState<BoatInput["type"]>("SAILBOAT");
-  const [length, setLength] = useState("");
-  const [weightRange, setWeightRange] = useState<WeightRangeKey | null>(null);
-  const [knowsExactWeight, setKnowsExactWeight] = useState(false);
-  const [exactWeight, setExactWeight] = useState("");
-  const [registrationNumber, setRegistrationNumber] = useState("");
+  const { t, i18n } = useTranslation();
+  const initialRange = initial?.weightIsEstimate
+    ? WEIGHT_RANGES.find((r) => r.maxKg === initial.weightKg)?.key ?? null
+    : null;
+  const [name, setName] = useState(initial?.name ?? "");
+  const [type, setType] = useState<BoatInput["type"]>(
+    initial?.type ?? "SAILBOAT",
+  );
+  const [length, setLength] = useState(
+    initial
+      ? (initial.lengthCm / 100).toLocaleString(
+          i18n.language === "da" ? "da-DK" : "en-GB",
+        )
+      : "",
+  );
+  const [width, setWidth] = useState(
+    initial?.widthCm
+      ? (initial.widthCm / 100).toLocaleString(
+          i18n.language === "da" ? "da-DK" : "en-GB",
+        )
+      : "",
+  );
+  const [weightRange, setWeightRange] = useState<WeightRangeKey | null>(
+    initialRange,
+  );
+  const [knowsExactWeight, setKnowsExactWeight] = useState(
+    !!initial && !initialRange,
+  );
+  const [exactWeight, setExactWeight] = useState(
+    initial && !initialRange ? String(initial.weightKg) : "",
+  );
+  const [registrationNumber, setRegistrationNumber] = useState(
+    initial?.registrationNumber ?? "",
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const clear = (field: string) => setErrors((e) => withoutError(e, field));
@@ -42,6 +71,7 @@ export function BoatForm({
       name,
       type,
       lengthCm: parseMetresToCm(length),
+      widthCm: parseMetresToCm(width),
       weightKg,
       weightIsEstimate: !knowsExactWeight,
       registrationNumber: registrationNumber || undefined,
@@ -110,6 +140,24 @@ export function BoatForm({
           onChange={(e) => {
             setLength(e.target.value);
             clear("lengthCm");
+          }}
+        />
+      </Field>
+
+      <Field
+        id="boat-width"
+        label={t("boatForm.width")}
+        hint={t("boatForm.widthHint")}
+        error={errors.widthCm}
+      >
+        <input
+          id="boat-width"
+          className={bigInputClass}
+          inputMode="decimal"
+          value={width}
+          onChange={(e) => {
+            setWidth(e.target.value);
+            clear("widthCm");
           }}
         />
       </Field>

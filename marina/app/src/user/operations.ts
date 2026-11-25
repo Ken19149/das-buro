@@ -6,7 +6,7 @@ import {
   type UpdateUserRole,
 } from "wasp/server/operations";
 import * as z from "zod";
-import { requireAdmin, requireStaff } from "../server/auth";
+import { requireAdmin } from "../server/auth";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 
 const roleSchema = z.enum(["CUSTOMER", "OPERATOR", "ADMIN"]);
@@ -47,10 +47,21 @@ export const updateUserRole: UpdateUserRole<
 
 type UserRow = Pick<
   User,
-  "id" | "email" | "fullName" | "phone" | "role" | "createdAt"
+  | "id"
+  | "customerNumber"
+  | "email"
+  | "fullName"
+  | "phone"
+  | "role"
+  | "createdAt"
+  | "deletedAt"
 > & {
-  membership: { memberNumber: string; status: string } | null;
-  _count: { boats: number };
+  membership: {
+    memberNumber: string;
+    status: string;
+    portFee: "FULL" | "HALF";
+  } | null;
+  _count: { boats: number; bookings: number };
 };
 
 type GetPaginatedUsersOutput = {
@@ -61,8 +72,9 @@ type GetPaginatedUsersOutput = {
 const getPaginatorArgsSchema = z.object({
   skipPages: z.number().int().min(0),
   filter: z.object({
-    search: z.string().nonempty().optional(), // matches email or name
+    search: z.string().nonempty().optional(), // name, email, phone or customer number
     role: roleSchema.optional(),
+    showRemoved: z.boolean().optional(),
   }),
 });
 
@@ -70,19 +82,24 @@ export const getPaginatedUsers: GetPaginatedUsers<
   z.infer<typeof getPaginatorArgsSchema>,
   GetPaginatedUsersOutput
 > = async (rawArgs, context) => {
-  requireStaff(context.user);
+  requireAdmin(context.user);
   const {
     skipPages,
-    filter: { search, role },
+    filter: { search, role, showRemoved },
   } = ensureArgsSchemaOrThrowHttpError(getPaginatorArgsSchema, rawArgs);
 
   const pageSize = 20;
   const where: Prisma.UserWhereInput = {
     role,
+    deletedAt: showRemoved ? { not: null } : null,
     ...(search && {
       OR: [
         { email: { contains: search, mode: "insensitive" } },
         { fullName: { contains: search, mode: "insensitive" } },
+        { phone: { contains: search } },
+        ...(/^\d{1,9}$/.test(search.trim())
+          ? [{ customerNumber: Number(search.trim()) }]
+          : []),
       ],
     }),
   };
@@ -95,13 +112,19 @@ export const getPaginatedUsers: GetPaginatedUsers<
       orderBy: [{ fullName: "asc" }, { email: "asc" }],
       select: {
         id: true,
+        customerNumber: true,
         email: true,
         fullName: true,
         phone: true,
         role: true,
         createdAt: true,
-        membership: { select: { memberNumber: true, status: true } },
-        _count: { select: { boats: true } },
+        deletedAt: true,
+        membership: {
+          select: { memberNumber: true, status: true, portFee: true },
+        },
+        _count: {
+          select: { boats: true, bookings: { where: { status: "NO_SHOW" } } },
+        },
       },
     }),
     context.entities.User.count({ where }),

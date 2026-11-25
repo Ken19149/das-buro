@@ -1,7 +1,11 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "wasp/client/auth";
+import { Link } from "react-router";
 import {
   getPaginatedUsers,
+  removeUser,
+  setUserMembership,
   updateUserRole,
   useQuery,
 } from "wasp/client/operations";
@@ -15,21 +19,18 @@ import {
   SelectValue,
 } from "../../../client/components/ui/select";
 import { useDebounce } from "../../../client/hooks/useDebounce";
-import { isAdmin } from "../../../shared/roles";
 import { LoadingSpinner } from "../../layout/LoadingSpinner";
 
 type Role = "CUSTOMER" | "OPERATOR" | "ADMIN";
-const ROLE_LABELS: Record<Role, string> = {
-  CUSTOMER: "Customer",
-  OPERATOR: "Operator",
-  ADMIN: "Admin",
-};
+const ROLES: Role[] = ["CUSTOMER", "OPERATOR", "ADMIN"];
 
 export function UsersTable() {
+  const { t } = useTranslation();
   const { data: me } = useAuth();
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<Role | "ALL">("ALL");
+  const [showRemoved, setShowRemoved] = useState(false);
   const debouncedSearch = useDebounce(search, 300);
 
   const { data, isLoading } = useQuery(getPaginatedUsers, {
@@ -37,6 +38,7 @@ export function UsersTable() {
     filter: {
       ...(debouncedSearch && { search: debouncedSearch }),
       ...(roleFilter !== "ALL" && { role: roleFilter }),
+      showRemoved,
     },
   });
 
@@ -44,13 +46,13 @@ export function UsersTable() {
     <div className="border-border bg-card rounded-sm border shadow-sm">
       <div className="bg-muted/40 flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
         <Input
-          placeholder="Search name or email"
+          placeholder={t("office.users.search")}
           value={search}
           onChange={(e) => {
             setSearch(e.currentTarget.value);
             setPage(0);
           }}
-          className="sm:max-w-xs"
+          className="h-11 text-base sm:max-w-xs"
         />
         <Select
           value={roleFilter}
@@ -59,71 +61,142 @@ export function UsersTable() {
             setPage(0);
           }}
         >
-          <SelectTrigger className="sm:w-48">
+          <SelectTrigger className="h-11 text-base sm:w-56">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All roles</SelectItem>
-            {Object.entries(ROLE_LABELS).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
+            <SelectItem value="ALL">{t("office.users.allRoles")}</SelectItem>
+            {ROLES.map((r) => (
+              <SelectItem key={r} value={r}>
+                {t(`office.users.roles.${r}`)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-base">
+          <input
+            type="checkbox"
+            className="size-5"
+            checked={showRemoved}
+            onChange={(e) => {
+              setShowRemoved(e.target.checked);
+              setPage(0);
+            }}
+          />
+          {t("office.users.showRemoved")}
+        </label>
       </div>
 
       {isLoading && <LoadingSpinner />}
 
       <div className="overflow-x-auto">
-        <table className="w-full text-left">
+        <table className="w-full text-left text-base">
           <thead className="border-border border-b">
             <tr>
-              <th className="p-4 font-medium">Name / email</th>
-              <th className="p-4 font-medium">Phone</th>
-              <th className="p-4 font-medium">Member no.</th>
-              <th className="p-4 font-medium">Boats</th>
-              <th className="p-4 font-medium">Role</th>
+              <th className="p-4 font-semibold">
+                {t("office.users.nameEmail")}
+              </th>
+              <th className="p-4 font-semibold">{t("office.users.phone")}</th>
+              <th className="p-4 font-semibold">
+                {t("office.users.membership")}
+              </th>
+              <th className="p-4 font-semibold">{t("office.users.boats")}</th>
+              <th className="p-4 font-semibold">{t("office.users.noShows")}</th>
+              <th className="p-4 font-semibold">{t("office.users.role")}</th>
+              <th className="p-4 font-semibold">{t("office.users.actions")}</th>
             </tr>
           </thead>
           <tbody>
             {data?.users.map((u) => (
-              <tr key={u.id} className="border-border border-b last:border-0">
+              <tr
+                key={u.id}
+                className="border-border border-b align-top last:border-0"
+              >
                 <td className="p-4">
-                  <div className="font-medium">{u.fullName ?? "—"}</div>
-                  <div className="text-muted-foreground text-sm">{u.email}</div>
+                  <Link
+                    to={`/admin/users/${u.id}`}
+                    className="text-primary font-medium underline"
+                  >
+                    {u.fullName ?? u.email ?? "—"}
+                  </Link>
+                  <div className="text-muted-foreground text-sm">
+                    {t("office.users.customerNo", { n: u.customerNumber })}
+                    {u.email && ` · ${u.email}`}
+                  </div>
                 </td>
                 <td className="p-4">{u.phone ?? "—"}</td>
                 <td className="p-4">
-                  {u.membership
-                    ? `${u.membership.memberNumber}${
-                        u.membership.status === "INACTIVE" ? " (inactive)" : ""
-                      }`
-                    : "—"}
+                  {u.role === "CUSTOMER" && !u.deletedAt ? (
+                    <MembershipCell
+                      userId={u.id}
+                      memberNumber={u.membership?.memberNumber ?? null}
+                      portFee={u.membership?.portFee ?? "FULL"}
+                      inactive={u.membership?.status === "INACTIVE"}
+                    />
+                  ) : (
+                    "—"
+                  )}
                 </td>
                 <td className="p-4">{u._count.boats}</td>
+                <td
+                  className={
+                    u._count.bookings > 0
+                      ? "p-4 font-semibold text-amber-800"
+                      : "p-4"
+                  }
+                >
+                  {u._count.bookings}
+                </td>
                 <td className="p-4">
-                  {isAdmin(me) && me?.id !== u.id ? (
+                  {u.deletedAt ? (
+                    <span className="text-muted-foreground">
+                      {t("office.users.removedOn", {
+                        date: new Date(u.deletedAt).toLocaleDateString("da-DK"),
+                      })}
+                    </span>
+                  ) : me?.id !== u.id ? (
                     <Select
                       value={u.role}
                       onValueChange={(role) =>
                         updateUserRole({ id: u.id, role: role as Role })
                       }
                     >
-                      <SelectTrigger className="w-36">
+                      <SelectTrigger className="h-11 w-44 text-base">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {Object.entries(ROLE_LABELS).map(([value, label]) => (
-                          <SelectItem key={value} value={value}>
-                            {label}
+                        {ROLES.map((r) => (
+                          <SelectItem key={r} value={r}>
+                            {t(`office.users.roles.${r}`)}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   ) : (
-                    ROLE_LABELS[u.role]
+                    t(`office.users.roles.${u.role}`)
                   )}
+                </td>
+                <td className="p-4">
+                  <div className="flex flex-col items-start gap-2">
+                    <Link
+                      to={`/admin/users/${u.id}`}
+                      className="text-primary underline"
+                    >
+                      {t("office.users.open")}
+                    </Link>
+                    <Link
+                      to={`/admin/log?user=${u.id}`}
+                      className="text-primary underline"
+                    >
+                      {t("office.users.history")}
+                    </Link>
+                    {!u.deletedAt && me?.id !== u.id && (
+                      <RemoveUserButton
+                        userId={u.id}
+                        name={u.fullName ?? u.email ?? ""}
+                      />
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -138,20 +211,197 @@ export function UsersTable() {
             disabled={page === 0}
             onClick={() => setPage((p) => p - 1)}
           >
-            Previous
+            {t("office.users.prev")}
           </Button>
           <span>
-            Page {page + 1} of {data.totalPages}
+            {t("office.users.page", { page: page + 1, total: data.totalPages })}
           </span>
           <Button
             variant="outline"
             disabled={page + 1 >= data.totalPages}
             onClick={() => setPage((p) => p + 1)}
           >
-            Next
+            {t("office.users.next")}
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+export function RemoveUserButton({ userId, name }: { userId: string; name: string }) {
+  const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+
+  if (!confirming)
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="text-destructive h-9"
+        onClick={() => setConfirming(true)}
+      >
+        {t("office.users.remove")}
+      </Button>
+    );
+  return (
+    <div className="border-destructive flex max-w-64 flex-col gap-2 rounded-md border p-2">
+      <p className="text-sm">{t("office.users.removeConfirm", { name })}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="destructive"
+          className="h-9"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setErrorKey(null);
+            try {
+              await removeUser({ userId });
+            } catch (err) {
+              const code =
+                (err as { data?: { code?: string } })?.data?.code ??
+                (err as Error)?.message;
+              setErrorKey(
+                code === "HAS_UPCOMING_BOOKINGS"
+                  ? "office.users.hasBookings"
+                  : "common.somethingWentWrong",
+              );
+              setBusy(false);
+            }
+          }}
+        >
+          {t("office.users.removeYes")}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-9"
+          onClick={() => {
+            setConfirming(false);
+            setErrorKey(null);
+          }}
+        >
+          {t("common.cancel")}
+        </Button>
+      </div>
+      {errorKey && <p className="text-destructive text-sm">{t(errorKey)}</p>}
+    </div>
+  );
+}
+
+export function MembershipCell({
+  userId,
+  memberNumber,
+  portFee: initialPortFee,
+  inactive,
+}: {
+  userId: string;
+  memberNumber: string | null;
+  portFee: "FULL" | "HALF";
+  inactive: boolean;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(memberNumber ?? "");
+  const [portFee, setPortFee] = useState(initialPortFee);
+  const [busy, setBusy] = useState(false);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+
+  const save = async (next: string | null) => {
+    setBusy(true);
+    setErrorKey(null);
+    try {
+      await setUserMembership({ userId, memberNumber: next, portFee });
+      setEditing(false);
+    } catch (err) {
+      const code =
+        (err as { data?: { code?: string } })?.data?.code ??
+        (err as Error)?.message;
+      setErrorKey(
+        code === "MEMBER_ALREADY_LINKED"
+          ? "office.errors.MEMBER_ALREADY_LINKED"
+          : "common.somethingWentWrong",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span>
+          {memberNumber
+            ? `${memberNumber}${
+                inactive ? ` (${t("office.users.inactive")})` : ""
+              } · ${t(`office.portFee.${initialPortFee}`)}`
+            : "—"}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-9"
+          onClick={() => setEditing(true)}
+        >
+          {memberNumber
+            ? t("office.users.editMember")
+            : t("office.users.addMember")}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-w-56 flex-col gap-2">
+      <Input
+        value={value}
+        placeholder={t("office.users.memberPlaceholder")}
+        inputMode="numeric"
+        className="h-10 text-base"
+        onChange={(e) => setValue(e.target.value)}
+        autoFocus
+      />
+      <select
+        aria-label={t("office.members.portFee")}
+        className="border-input bg-background h-10 rounded-md border px-2 text-base"
+        value={portFee}
+        onChange={(e) => setPortFee(e.target.value as "FULL" | "HALF")}
+      >
+        <option value="FULL">{t("office.portFee.FULL")}</option>
+        <option value="HALF">{t("office.portFee.HALF")}</option>
+      </select>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          className="h-9"
+          disabled={busy || !value.trim()}
+          onClick={() => save(value.trim())}
+        >
+          {t("office.users.setMember")}
+        </Button>
+        {memberNumber && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-destructive h-9"
+            disabled={busy}
+            onClick={() => save(null)}
+          >
+            {t("office.users.removeMember")}
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-9"
+          onClick={() => setEditing(false)}
+        >
+          {t("common.cancel")}
+        </Button>
+      </div>
+      {errorKey && <p className="text-destructive text-sm">{t(errorKey)}</p>}
     </div>
   );
 }

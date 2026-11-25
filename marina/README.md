@@ -14,11 +14,35 @@ The app lives in [`app/`](app/).
 - Until the **change deadline** (default 72 h before), customers can change/cancel and the
   queue compacts, so there are never gaps. At the deadline the block **locks**, exact times are
   assigned and emailed.
-- **Crane size** is decided from the boat's weight/length vs. each crane's limits (staff can override).
-- **Price**: members free in main season, non-members pay; in off-season everyone pays.
-  Paid bookings go through Stripe Checkout with MobilePay only.
+- **Crane** is the smallest active crane whose weight, width and (optional) length limits fit
+  the boat (staff can override). Per the marina's website: yellow crane < 8 t and max 3.75 m wide,
+  red crane < 20 t and max 4.65 m wide. Bigger boats need an external crane company.
+- **Price** (tariff sheet 2026): residents ("hjemmehørende" = members paying port fee) get free
+  lifts per calendar year — 2 with full port fee, 1 with half — inside the lifting seasons
+  (1 Apr–31 May, 1 Oct–30 Nov, repeating yearly). Further lifts cost the extra-lift price
+  (600 kr.). Non-residents pay the crane's price (yellow 2.000 kr., red 3.000 kr.). A no-show
+  records a fee (600 kr.) that the office collects. Paid bookings go through Stripe Checkout with
+  MobilePay only. Admins change all of this on **Priser og regler** (`/admin/prices`); customers
+  see it on `/prices`.
 - **Membership** records are imported separately and linked to user accounts by email, or by a
-  member-number claim that staff approve.
+  member-number claim that an admin approves (approving a number that isn't on the list creates
+  a manual member record).
+- **Opening hours**: a weekly schedule per crane (`/admin/schedule`). Operators change single
+  days in the day view (other hours, closed, or open an extra half-day) without touching it.
+- **Emails**: booking confirmation when a booking is confirmed (free, paid or booked by staff),
+  then the exact time at the change deadline, and a cancellation email when the office cancels.
+- **Cancelling**: customers until the change deadline; admins any time (weather, breakdown),
+  always with a refund of online payments. Customers see cancelled bookings and their full
+  history under "Mine bookinger".
+- **Users** (`/admin/users/:id`): admins edit contact details (changing the email changes the
+  login), boats and membership, and see/cancel bookings and the history. Every user has a
+  permanent customer number (`User.customerNumber`, from 1001) to quote and search for.
+- **Activity log** (`/admin/log`): every change to bookings, payments, memberships, users, boats,
+  cranes, opening hours and prices, with who did it. Removing an account deactivates it (login
+  deleted, history kept). The person can sign up again with the same email; that creates a new
+  account (new customer number) and the old history stays on the removed one.
+- **Contact details** (phone, email, address) are settings under Prices and rules and are
+  shown in the footer of every customer page and in emails.
 
 Every business rule (hours, slot length, seasons, prices, deadlines, crane limits) is data in the
 database, editable by staff. Nothing marina-specific should be hard-coded.
@@ -50,7 +74,7 @@ cp .env.server.example .env.server   # then fill in ADMIN_EMAILS and RESEND_API_
 cp .env.client.example .env.client
 npm run db:up                        # Postgres via ../docker-compose.yml (port 5433, restarts on reboot)
 wasp db migrate-dev                  # apply migrations
-wasp db seed                         # placeholder cranes, schedule, prices, members, test users
+wasp db seed                         # cranes, schedule, seasons (tariff 2026), members, test users
 npm run dev                          # http://localhost:3000 (also runs db:up)
 ```
 
@@ -129,7 +153,11 @@ Test payments: on Stripe's MobilePay test page, choose "Authorize test payment" 
 
 | Folder | What |
 |---|---|
-| `admin/` | Harbour office area (`/admin`): day view, users, later settings |
+| `admin/` | Staff layout (sidebar, header) and the users page |
+| `office/` | Harbour office: day view (`/admin`), book for a customer (`/admin/book`), membership claims (`/admin/members`), cranes, weekly schedule, prices and rules, activity log, user page and account removal |
+| `booking/` | Slot engine, customer booking pages, jobs (see "Slot engine" above) |
+| `payment/` | Stripe Checkout (MobilePay), webhook, refunds |
+| `onboarding/` | First-login flow and shared validation schemas |
 | `auth/` | Email + password login, signup, verification and reset pages |
 | `user/` | Account page, user queries and role management |
 | `shared/roles.ts` | `isStaff` / `isAdmin`; server-side guards are in `server/auth.ts` |

@@ -24,7 +24,7 @@ export function LandingPage() {
             <Button
               size="lg"
               variant="outline"
-              className="h-14 w-full px-10 text-lg"
+              className="h-14 w-full border-2 border-green-700 px-10 text-lg text-green-800"
             >
               {t("landing.createAccount")}
             </Button>

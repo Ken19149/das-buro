@@ -37,6 +37,9 @@ model User {
   id                String    @id @default(uuid())
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
+  // Short number staff can quote on the phone and search for ("Kunde-nr.").
+  // Never changes, even if name, email or phone do. Starts at 1001.
+  customerNumber    Int       @unique @default(autoincrement())
 
   // Set by Wasp email auth on signup. Lower-cased.
   email             String?   @unique
@@ -47,6 +50,9 @@ model User {
   phone             String?
   preferredLanguage Language  @default(da)
   onboardedAt       DateTime? // null until name, phone and at least one boat are filled in
+  // Admin removed the account: login deleted, email cleared, hidden from lists.
+  // The row stays so booking history and the audit log keep their references.
+  deletedAt         DateTime?
 
   stripeCustomerId  String?   @unique
 
@@ -79,6 +85,13 @@ enum MembershipStatus {
   INACTIVE
 }
 
+// Port fee paid by a resident ("hjemmehørende"). Decides how many free crane
+// lifts are included per calendar year (Settings.freeLiftsFullPortFee/HalfPortFee).
+enum PortFee {
+  FULL
+  HALF
+}
+
 enum MembershipSource {
   IMPORT // from a member list import
   MANUAL // created by staff in the admin UI
@@ -94,6 +107,7 @@ model Membership {
   email        String? // lower-cased; used for auto-linking on signup
   phone        String?
   status       MembershipStatus @default(ACTIVE)
+  portFee      PortFee          @default(FULL)
   validUntil   DateTime?        @db.Date
   source       MembershipSource @default(IMPORT)
   importBatch  String? // free-text tag of the import run, e.g. "2027-03 member list"
@@ -157,6 +171,7 @@ model Boat {
   registrationNumber String?
   type               BoatType   @default(OTHER)
   lengthCm           Int
+  widthCm            Int? // beam; null for boats registered before width was asked
   weightKg           Int
   weightIsEstimate   Boolean    @default(true) // owner picked a range rather than knowing the exact weight
   notes              String?
@@ -174,13 +189,17 @@ model Boat {
 
 // A physical crane. Each crane has its own schedule and queue.
 // Crane choice for a boat: the override if set, otherwise the smallest active
-// crane whose limits fit the boat.
+// crane whose limits fit the boat (weight, width and length; limits inclusive).
 model Crane {
   id              String             @id @default(uuid())
-  name            String // shown to staff, e.g. "Lille kran"
+  name            String // shown to customers and staff, e.g. "Gul kran"
   size            CraneSize
   maxBoatWeightKg Int
-  maxBoatLengthCm Int
+  maxBoatWidthCm  Int? // null = no width limit
+  maxBoatLengthCm Int? // null = no length limit
+  // Price per lift for non-residents (incl. VAT). Residents pay
+  // Settings.residentExtraLiftOre once their free lifts are used.
+  nonResidentPriceOre Int            @default(0)
   // How many consecutive slots one booking takes on this crane (e.g. 2 if
   // big-crane jobs need ~1 hour). Unconfirmed with the marina; default 1.
   slotsPerBooking Int                @default(1)
@@ -251,11 +270,12 @@ model Block {
   craneId      String
 
   // Snapshot of the template at creation time (so editing a template doesn't
-  // move bookings that already exist).
+  // move bookings that already exist). Staff can adjust a single day here.
   startMinutes Int
   endMinutes   Int
   slotMinutes  Int
   status       BlockStatus @default(OPEN)
+  note         String? // why the day differs from the weekly schedule
 
   // Set when the change deadline passes and exact times have been assigned and
   // sent to customers. After this, positions are never compacted.
@@ -292,8 +312,8 @@ enum CustomerType {
 }
 
 enum SeasonType {
-  MAIN // members free, non-members pay
-  OFF  // everyone pays (extra service)
+  MAIN // lifting season: residents use their free lifts
+  OFF  // outside the lifting seasons: residents pay the extra-lift price
 }
 
 enum PaymentStatus {
@@ -302,6 +322,7 @@ enum PaymentStatus {
   PAID
   REFUNDED
   FAILED
+  OFFICE // booked by staff; payment is settled at the harbour office
 }
 
 model Booking {
@@ -326,11 +347,18 @@ model Booking {
   // that was actually communicated.
   assignedStartMinutes    Int?
   timeNotifiedAt          DateTime?
+  // Booking confirmation email sent (claimed before sending; reset on failure).
+  confirmationSentAt      DateTime?
 
   // Pricing snapshot at booking time.
   customerType            CustomerType
   seasonType              SeasonType
   priceOre                Int
+  // Used one of the resident's free lifts for the year (priceOre is then 0).
+  freeLift                Boolean       @default(false)
+  // No-show fee from the tariff, recorded when staff mark NO_SHOW. Collected by
+  // the office; the system only keeps track.
+  noShowFeeOre            Int?
   paymentStatus           PaymentStatus
   stripeCheckoutSessionId String?       @unique
   stripePaymentIntentId   String?       @unique
@@ -357,25 +385,16 @@ model Booking {
 // Pricing
 // -----------------------------------------------------------------------------
 
-// Concrete date ranges, entered by staff each year. A date not covered by any
-// season is treated as MAIN.
+// Lifting seasons, repeating every year (e.g. 1 April – 31 May for launching,
+// 1 October – 30 November for taking boats out). Dates inside a season are
+// MAIN, all other dates are OFF. A season may wrap the new year (Nov – Feb).
 model Season {
-  id        String     @id @default(uuid())
-  name      String // e.g. "Vinter 2026/27"
-  type      SeasonType
-  startDate DateTime   @db.Date
-  endDate   DateTime   @db.Date // inclusive
-}
-
-model Price {
-  id           String       @id @default(uuid())
-  updatedAt    DateTime     @updatedAt
-  seasonType   SeasonType
-  customerType CustomerType
-  craneSize    CraneSize
-  amountOre    Int // incl. VAT
-
-  @@unique([seasonType, customerType, craneSize])
+  id         String @id @default(uuid())
+  name       String // e.g. "Søsætning"
+  startMonth Int // 1–12
+  startDay   Int
+  endMonth   Int
+  endDay     Int // inclusive
 }
 
 // -----------------------------------------------------------------------------
@@ -399,9 +418,20 @@ model Settings {
   bookingHorizonDays  Int          @default(90) // how far ahead customers can book
   refundPolicy        RefundPolicy @default(NONE)
 
+  // Pricing (see the tariff sheet). Non-resident prices are per crane.
+  residentExtraLiftOre Int         @default(60000) // resident's lift beyond the free ones
+  freeLiftsFullPortFee Int         @default(2) // per calendar year
+  freeLiftsHalfPortFee Int         @default(1)
+  freeLiftsInOffSeason Boolean     @default(false)
+  noShowFeeOre         Int         @default(60000) // "forglemmelse af mødetid"
+  // Extra text on the public prices page (rules, external crane refunds, …).
+  priceInfoDa          String?
+  priceInfoEn          String?
+
   // Shown in the UI and emails so people know whom to call.
   contactPhone        String?
   contactEmail        String?
+  contactAddress      String?
 }
 
 model ProcessedWebhookEvent {

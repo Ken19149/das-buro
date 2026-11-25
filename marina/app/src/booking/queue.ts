@@ -11,8 +11,8 @@ import {
   LIVE_STATUSES,
   type ClosureInput,
   type LiveBooking,
-  type PriceInput,
-  type SeasonInput,
+  type Membership,
+  type PricingRules,
   type TemplateInput,
 } from "./engine";
 import { fromDateKey, toDateKey, type DateKey } from "./time";
@@ -58,22 +58,70 @@ export async function loadClosures(
   }));
 }
 
-export async function loadPricing(db: Tx | PrismaClient): Promise<{
-  seasons: SeasonInput[];
-  prices: PriceInput[];
-}> {
-  const [seasons, prices] = await Promise.all([
+export async function loadPricingRules(
+  db: Tx | PrismaClient,
+): Promise<PricingRules> {
+  const [settings, seasons] = await Promise.all([
+    loadSettings(db),
     db.season.findMany(),
-    db.price.findMany(),
   ]);
   return {
+    residentExtraLiftOre: settings.residentExtraLiftOre,
+    freeLiftsFullPortFee: settings.freeLiftsFullPortFee,
+    freeLiftsHalfPortFee: settings.freeLiftsHalfPortFee,
+    freeLiftsInOffSeason: settings.freeLiftsInOffSeason,
     seasons: seasons.map((s) => ({
-      type: s.type,
-      startDate: toDateKey(s.startDate),
-      endDate: toDateKey(s.endDate),
+      startMonth: s.startMonth,
+      startDay: s.startDay,
+      endMonth: s.endMonth,
+      endDay: s.endDay,
     })),
-    prices,
   };
+}
+
+export async function loadMembership(
+  db: Tx | PrismaClient,
+  userId: string,
+): Promise<Membership | null> {
+  const m = await db.membership.findUnique({ where: { userId } });
+  return m
+    ? {
+        status: m.status,
+        validUntil: m.validUntil ? toDateKey(m.validUntil) : null,
+        portFee: m.portFee,
+      }
+    : null;
+}
+
+/**
+ * Free lifts the customer has taken (or booked) in a calendar year. Cancelled
+ * and expired bookings give the lift back; a no-show uses it up.
+ */
+export async function freeLiftsUsed(
+  db: Tx | PrismaClient,
+  customerId: string,
+  year: number,
+  excludeBookingId?: string,
+): Promise<number> {
+  return db.booking.count({
+    where: {
+      customerId,
+      freeLift: true,
+      status: { in: ["HELD", "CONFIRMED", "COMPLETED", "NO_SHOW"] },
+      block: {
+        date: {
+          gte: fromDateKey(`${year}-01-01`),
+          lte: fromDateKey(`${year}-12-31`),
+        },
+      },
+      ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
+    },
+  });
+}
+
+/** Serialise a customer's bookings so two at once can't both take the last free lift. */
+export async function lockCustomer(tx: Tx, userId: string) {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
 }
 
 /** Bookings that hold a place: live status, offset set, hold not expired. */

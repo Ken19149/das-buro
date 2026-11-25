@@ -13,6 +13,7 @@ import { adminSpec } from "./src/admin/admin.wasp";
 import { authConfig, authSpec } from "./src/auth/auth.wasp";
 import { bookingSpec } from "./src/booking/booking.wasp";
 import { head } from "./src/client/head.wasp";
+import { officeSpec } from "./src/office/office.wasp";
 import { onboardingSpec } from "./src/onboarding/onboarding.wasp";
 import { paymentSpec } from "./src/payment/payment.wasp";
 import { emailSender } from "./src/server/emailSender.wasp";
@@ -46,5 +47,6 @@ export default app({
     bookingSpec,
     paymentSpec,
     adminSpec,
+    officeSpec,
   ],
 });

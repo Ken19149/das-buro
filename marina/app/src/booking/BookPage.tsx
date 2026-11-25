@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   changeBooking,
   createBooking,
@@ -88,7 +88,7 @@ export function BookPage() {
           selection={selected}
           day={day}
           boatName={boat.name}
-          craneSize={availability.data.crane?.size ?? "SMALL"}
+          craneName={availability.data.crane?.name ?? ""}
           deadlineHours={availability.data.changeDeadlineHours}
           mode={changeId ? "move" : "new"}
           onBack={() => setSelected(null)}
@@ -175,16 +175,45 @@ export function BookPage() {
           <p className="text-muted-foreground mb-5 text-lg">
             {t("booking.dayIntro", {
               hours: availability.data.changeDeadlineHours,
-            })}
+            })}{" "}
+            <Link to="/prices" className="text-primary underline">
+              {t("booking.seePrices")}
+            </Link>
           </p>
         )}
 
         {availability.isLoading && (
           <p className="text-lg">{t("common.loading")}</p>
         )}
-        {availability.data && !availability.data.crane && (
-          <p className="text-lg">{t("booking.noCrane")}</p>
+        {availability.data?.needsWidth && (
+          <div className="mb-4 rounded-md border-2 border-amber-500 bg-amber-50 p-4 text-lg text-amber-950">
+            <p className="mb-3 font-medium">{t("booking.needsWidth")}</p>
+            <Link to="/account">
+              <Button size="lg" className="h-14 text-lg">
+                {t("booking.toAccount")}
+              </Button>
+            </Link>
+          </div>
         )}
+        {availability.data &&
+          !availability.data.crane &&
+          !availability.data.needsWidth && (
+            <p className="rounded-md bg-amber-50 p-4 text-lg text-amber-950">
+              {t("booking.noCrane")}
+            </p>
+          )}
+        {availability.data?.freeLifts?.map((f) => (
+          <p
+            key={f.year}
+            className="mb-3 rounded-md bg-green-50 p-3 text-lg text-green-950"
+          >
+            {t("booking.freeLiftsLeft", {
+              count: f.left,
+              allowance: f.allowance,
+              year: f.year,
+            })}
+          </p>
+        ))}
 
         <ul className="flex flex-col gap-4">
           {availability.data?.days.map((day) => (
@@ -199,7 +228,7 @@ export function BookPage() {
           ))}
         </ul>
 
-        {start && today && (
+        {start && today && availability.data?.crane && (
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             {start > today && (
               <Button
@@ -240,7 +269,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function DayRow({
+export function DayRow({
   day,
   isCurrent,
   onPick,
@@ -272,15 +301,15 @@ function DayRow({
         <h3 className="text-xl font-semibold first-letter:uppercase">
           {formatDay(day.date, lang)}
         </h3>
-        {day.priceOre !== null && (
-          <span className="text-lg">
-            {day.priceOre === 0
-              ? t("booking.free")
-              : t("booking.price", {
-                  amount: formatKroner(day.priceOre, lang),
-                })}
-          </span>
-        )}
+        <span className="text-lg">
+          {day.priceOre === 0
+            ? day.freeLift
+              ? t("booking.freeLift")
+              : t("booking.free")
+            : t("booking.price", {
+                amount: formatKroner(day.priceOre, lang),
+              })}
+        </span>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {(["MORNING", "AFTERNOON"] as const).map((period) => {
@@ -319,6 +348,13 @@ function DayRow({
               >
                 {t(`booking.status.${p.status}`)}
               </span>
+              {bookable && p.estimatedStartMinutes !== null && (
+                <span className="text-base">
+                  {t("booking.estimate", {
+                    time: formatMinutes(p.estimatedStartMinutes),
+                  })}
+                </span>
+              )}
             </button>
           );
         })}
@@ -331,7 +367,7 @@ function ConfirmStep({
   selection,
   day,
   boatName,
-  craneSize,
+  craneName,
   deadlineHours,
   mode,
   onBack,
@@ -340,7 +376,7 @@ function ConfirmStep({
   selection: Selection;
   day: DayAvailability | undefined;
   boatName: string;
-  craneSize: "SMALL" | "BIG";
+  craneName: string;
   deadlineHours: number;
   mode: "new" | "move";
   onBack: () => void;
@@ -374,14 +410,26 @@ function ConfirmStep({
         end: p?.endMinutes != null ? formatMinutes(p.endMinutes) : "",
       }),
     ],
+    ...(p?.estimatedStartMinutes != null
+      ? [
+          [
+            t("booking.confirm.expected"),
+            t("booking.confirm.expectedValue", {
+              time: formatMinutes(p.estimatedStartMinutes),
+            }),
+          ] as [string, string],
+        ]
+      : []),
     [t("booking.confirm.boat"), boatName],
-    [t("booking.confirm.crane"), t(`cranes.${craneSize}`)],
+    [t("booking.confirm.crane"), craneName],
   ];
   if (mode === "new") {
     rows.push([
       t("booking.confirm.price"),
       price === 0
-        ? t("booking.free")
+        ? day?.freeLift
+          ? t("booking.freeLift")
+          : t("booking.free")
         : t("booking.price", { amount: formatKroner(price, lang) }),
     ]);
   }

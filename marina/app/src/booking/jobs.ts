@@ -1,7 +1,7 @@
 import { prisma } from "wasp/server";
 import type { ExpireHoldsJob, LockBlocksJob } from "wasp/server/jobs";
 import { changeDeadline } from "./engine";
-import { sendTimeAssignedEmail } from "./emails";
+import { sendBookingConfirmation, sendTimeAssignedEmail } from "./emails";
 import { loadSettings, lockBlock, lockQueue, tidyBlock } from "./queue";
 import { addDays, fromDateKey, toDateKey, todayKey } from "./time";
 
@@ -71,9 +71,27 @@ export const lockBlocksJob: LockBlocksJob<
     locked++;
   }
 
+  await retryConfirmations(now);
   const emailed = await sendPendingTimeEmails();
   return { locked, emailed };
 };
+
+/** Confirmation emails that failed when the booking was made (last 2 days). */
+async function retryConfirmations(now: Date) {
+  const due = await prisma.booking.findMany({
+    where: {
+      status: "CONFIRMED",
+      confirmationSentAt: null,
+      // createdAt, not updatedAt: a failed attempt touches the row, and an
+      // address that keeps failing must not be retried forever.
+      createdAt: { gte: new Date(now.getTime() - 2 * 86400_000) },
+      customer: { email: { not: null }, deletedAt: null },
+    },
+    select: { id: true },
+    take: 20,
+  });
+  for (const b of due) await sendBookingConfirmation(b.id);
+}
 
 /**
  * Email every confirmed booking that has a final time but hasn't been told.
@@ -85,6 +103,8 @@ async function sendPendingTimeEmails(): Promise<number> {
       status: "CONFIRMED",
       assignedStartMinutes: { not: null },
       timeNotifiedAt: null,
+      // Phone customers without email are told by the office instead.
+      customer: { email: { not: null }, deletedAt: null },
     },
     include: {
       customer: true,
@@ -95,10 +115,9 @@ async function sendPendingTimeEmails(): Promise<number> {
   });
   let sent = 0;
   for (const b of due) {
-    if (!b.customer.email) continue;
     try {
       await sendTimeAssignedEmail({
-        to: b.customer.email,
+        to: b.customer.email!, // filtered in the query above
         lang: b.customer.preferredLanguage,
         name: b.customer.fullName ?? "",
         boatName: b.boat.name,

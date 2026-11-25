@@ -7,6 +7,7 @@ import { Toaster } from "../client/components/ui/toaster";
 import "./i18n";
 import "./Main.css";
 import { NavBar } from "./components/NavBar/NavBar";
+import { SiteFooter } from "./components/SiteFooter";
 import { customerNavigationItems } from "./components/NavBar/constants";
 
 // Pages a customer may visit before finishing onboarding. A function, not a
@@ -15,6 +16,7 @@ import { customerNavigationItems } from "./components/NavBar/constants";
 function isPreOnboardingPath(pathname: string): boolean {
   const allowed: string[] = [
     routes.OnboardingRoute.to,
+    routes.PricesRoute.to,
     routes.LoginRoute.to,
     routes.SignupRoute.to,
     routes.RequestPasswordResetRoute.to,
@@ -40,6 +42,13 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = i18n.language;
   }, [i18n.language]);
+
+  // A new page starts at the top. Without this, the browser keeps the old
+  // scroll position, so e.g. "Book crane time" at the bottom of My bookings
+  // opened the booking page scrolled down past its content.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   const shouldDisplayAppNavBar = useMemo(
     () =>
@@ -73,6 +82,7 @@ export function App() {
             <div className="max-w-(--breakpoint-2xl) mx-auto">
               <Outlet />
             </div>
+            <SiteFooter />
           </>
         )}
       </div>

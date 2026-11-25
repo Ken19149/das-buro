@@ -64,13 +64,54 @@ export function MyBookingsPage() {
     );
   }
 
-  const upcoming = data.bookings.filter((b) => b.date >= data.today);
-  const earlier = data.bookings.filter((b) => b.date < data.today).reverse();
+  const isActive = (b: MyBooking) =>
+    b.status === "HELD" || b.status === "CONFIRMED";
+  const upcoming = data.bookings.filter(
+    (b) => isActive(b) && b.date >= data.today,
+  );
+  // Upcoming bookings the harbour office cancelled: shown at the top so the
+  // customer notices (they also get an email).
+  const cancelledByOffice = data.bookings.filter(
+    (b) => b.cancelledByOffice && b.date >= data.today,
+  );
+  const history = data.bookings
+    .filter((b) => !upcoming.includes(b) && !cancelledByOffice.includes(b))
+    .reverse();
 
   return (
     <Shell>
       <h1 className="mb-6 text-3xl font-bold">{t("myBookings.title")}</h1>
       <Banners data={data} params={params} notice={notice} />
+
+      {cancelledByOffice.length > 0 && (
+        <ul className="mb-6 flex flex-col gap-4">
+          {cancelledByOffice.map((b) => (
+            <li
+              key={b.id}
+              className="border-destructive rounded-lg border-2 bg-red-50 p-4 text-lg text-red-950 sm:p-5"
+            >
+              <p className="font-semibold">
+                {t("myBookings.cancelledByOffice")}
+              </p>
+              <p className="mt-1">
+                <span className="inline-block first-letter:uppercase">
+                  {formatDay(b.date, lang, true)}
+                </span>
+                , {t(`booking.periods.${b.period}`).toLowerCase()} ·{" "}
+                {b.boatName} · {b.craneName}
+              </p>
+              {b.paymentStatus === "REFUNDED" && (
+                <p className="mt-1">{t("myBookings.refundOnWay")}</p>
+              )}
+              {data.officePhone && (
+                <p className="mt-1">
+                  {t("myBookings.questionsCall", { phone: data.officePhone })}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {upcoming.length === 0 && (
         <p className="mb-6 text-lg">{t("myBookings.none")}</p>
@@ -93,27 +134,55 @@ export function MyBookingsPage() {
         ))}
       </ul>
 
-      <WaspRouterLink to={routes.BookRoute.to}>
-        <Button size="lg" className="h-14 w-full text-lg sm:w-auto">
+      <Button asChild size="lg" className="h-14 w-full text-lg sm:w-auto">
+        <WaspRouterLink to={routes.BookRoute.to}>
           + {t("myBookings.bookNew")}
-        </Button>
-      </WaspRouterLink>
+        </WaspRouterLink>
+      </Button>
 
-      {earlier.length > 0 && (
+      {history.length > 0 && (
         <section className="mt-12">
           <h2 className="mb-4 text-xl font-semibold">
-            {t("myBookings.earlier")}
+            {t("myBookings.history")}
           </h2>
-          <ul className="flex flex-col gap-2">
-            {earlier.map((b) => (
-              <li key={b.id} className="text-muted-foreground text-lg">
-                <span className="inline-block first-letter:uppercase">
-                  {formatDay(b.date, lang)}
+          <ul className="divide-border border-border divide-y rounded-lg border">
+            {history.map((b) => (
+              <li
+                key={b.id}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-4 text-lg"
+              >
+                <div>
+                  <span className="inline-block font-medium first-letter:uppercase">
+                    {formatDay(b.date, lang)}
+                  </span>
+                  <div className="text-muted-foreground text-base">
+                    {t(`booking.periods.${b.period}`)}
+                    {b.startMinutes !== null &&
+                      b.status !== "CANCELLED" &&
+                      ` · ${formatMinutes(b.startMinutes)}`}
+                    {" · "}
+                    {b.boatName} · {b.craneName}
+                  </div>
+                </div>
+                <span
+                  className={cn(
+                    "text-base font-semibold",
+                    b.status === "COMPLETED" && "text-green-800",
+                    b.status === "NO_SHOW" && "text-amber-800",
+                    b.status === "CANCELLED" && "text-destructive",
+                  )}
+                >
+                  {b.status === "CANCELLED"
+                    ? b.cancelledByOffice
+                      ? t("myBookings.status.CANCELLED_BY_OFFICE")
+                      : t("myBookings.status.CANCELLED")
+                    : t(`myBookings.status.${b.status}`)}
+                  {b.paymentStatus === "REFUNDED" && (
+                    <span className="text-muted-foreground block text-sm font-normal">
+                      {t("myBookings.refunded")}
+                    </span>
+                  )}
                 </span>
-                {" · "}
-                {t(`booking.periods.${b.period}`)} · {b.boatName}
-                {b.startMinutes !== null &&
-                  ` · ${formatMinutes(b.startMinutes)}`}
               </li>
             ))}
           </ul>
@@ -229,15 +298,24 @@ function BookingCard({
         {t(`booking.periods.${b.period}`)} {formatMinutes(b.blockStartMinutes)}–
         {formatMinutes(b.blockEndMinutes)}
         {" · "}
-        {b.boatName} · {t(`cranes.${b.craneSize}`)}
+        {b.boatName} · {b.craneName}
       </p>
       <p className="mt-2 text-lg font-semibold">
         {b.startMinutes !== null
           ? t("myBookings.yourTime", { time: formatMinutes(b.startMinutes) })
-          : t("myBookings.timePending", {
-              date: formatInstant(new Date(b.changeDeadline), lang),
-            })}
+          : b.estimatedStartMinutes !== null
+            ? t("myBookings.expected", {
+                time: formatMinutes(b.estimatedStartMinutes),
+              })
+            : null}
       </p>
+      {b.startMinutes === null && (
+        <p className="text-muted-foreground text-base">
+          {t("myBookings.timePending", {
+            date: formatInstant(new Date(b.changeDeadline), lang),
+          })}
+        </p>
+      )}
       <p className="text-muted-foreground mt-1 text-lg">{priceText}</p>
 
       {errorKey && (

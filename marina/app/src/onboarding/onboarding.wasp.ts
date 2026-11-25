@@ -2,11 +2,13 @@ import { action, page, query, route, type Spec } from "@wasp.sh/spec";
 
 import { OnboardingPage } from "./OnboardingPage" with { type: "ref" };
 import {
+  archiveBoat,
   completeOnboarding,
   createBoat,
   getMyProfile,
   linkMembershipByEmail,
   submitMembershipClaim,
+  updateBoat,
   updateProfile,
 } from "./operations" with { type: "ref" };
 
@@ -30,6 +32,8 @@ export const onboardingSpec: Spec = [
   }),
   action(updateProfile, { entities: ["User"] }),
   action(createBoat, { entities: ["Boat"] }),
+  action(updateBoat, { entities: ["Boat"] }),
+  action(archiveBoat, { entities: ["Boat", "Booking"] }),
   action(linkMembershipByEmail, { entities: ["Membership", "AuditLog"] }),
   action(submitMembershipClaim, { entities: ["MembershipClaim"] }),
   action(completeOnboarding, { entities: ["User", "Boat"] }),

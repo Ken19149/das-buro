@@ -2,6 +2,7 @@ import { action, job, page, query, route, type Spec } from "@wasp.sh/spec";
 
 import { BookPage } from "./BookPage" with { type: "ref" };
 import { MyBookingsPage } from "./MyBookingsPage" with { type: "ref" };
+import { PricesPage } from "./PricesPage" with { type: "ref" };
 
 import { expireHoldsJob, lockBlocksJob } from "./jobs" with { type: "ref" };
 import {
@@ -23,6 +24,8 @@ export const bookingSpec: Spec = [
     "/bookings",
     page(MyBookingsPage, { authRequired: true }),
   ),
+  // Public: prices and rules, generated from the admin's settings.
+  route("PricesRoute", "/prices", page(PricesPage)),
 
   query(getAvailability, { entities: [...BOOKING_ENTITIES] }),
   query(getMyBookings, { entities: [...BOOKING_ENTITIES] }),

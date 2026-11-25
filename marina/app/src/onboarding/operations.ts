@@ -1,15 +1,22 @@
-import { HttpError } from "wasp/server";
+import type { Crane, User } from "wasp/entities";
+type Role = User["role"];
+import { HttpError, prisma } from "wasp/server";
+import * as z from "zod";
 import type {
+  ArchiveBoat,
   CompleteOnboarding,
+  UpdateBoat,
   CreateBoat,
   GetMyProfile,
   LinkMembershipByEmail,
   SubmitMembershipClaim,
   UpdateProfile,
 } from "wasp/server/operations";
+import { audit } from "../server/audit";
 import { requireUser } from "../server/auth";
+import { isAdmin } from "../shared/roles";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
-import { pickCrane, type CraneSize } from "../shared/cranes";
+import { needsWidth, pickCrane, type CraneSize } from "../shared/cranes";
 import {
   boatInputSchema,
   claimSchema,
@@ -28,10 +35,13 @@ export type MyBoat = {
   name: string;
   type: "SAILBOAT" | "MOTORBOAT" | "OTHER";
   lengthCm: number;
+  widthCm: number | null;
   weightKg: number;
   weightIsEstimate: boolean;
   registrationNumber: string | null;
   crane: { name: string; size: CraneSize } | null;
+  /** Older registration without width: ask for it before booking. */
+  needsWidth: boolean;
 };
 
 export type MyProfile = {
@@ -40,10 +50,34 @@ export type MyProfile = {
   phone: string | null;
   onboardedAt: Date | null;
   boats: MyBoat[];
-  membership: { memberNumber: string; status: "ACTIVE" | "INACTIVE" } | null;
+  membership: {
+    memberNumber: string;
+    status: "ACTIVE" | "INACTIVE";
+    portFee: "FULL" | "HALF";
+  } | null;
   pendingClaim: { memberNumber: string } | null;
   officePhone: string | null;
 };
+
+/** A boat as shown on the account page (and the admin user page). */
+export function toMyBoat(
+  b: Omit<MyBoat, "crane" | "needsWidth">,
+  cranes: Crane[],
+): MyBoat {
+  const crane = pickCrane(b, cranes);
+  return {
+    id: b.id,
+    name: b.name,
+    type: b.type,
+    lengthCm: b.lengthCm,
+    widthCm: b.widthCm,
+    weightKg: b.weightKg,
+    weightIsEstimate: b.weightIsEstimate,
+    registrationNumber: b.registrationNumber,
+    crane: crane ? { name: crane.name, size: crane.size } : null,
+    needsWidth: needsWidth(b, cranes),
+  };
+}
 
 export const getMyProfile: GetMyProfile<void, MyProfile> = async (
   _args,
@@ -55,8 +89,13 @@ export const getMyProfile: GetMyProfile<void, MyProfile> = async (
     context.entities.User.findUniqueOrThrow({
       where: { id: user.id },
       include: {
-        boats: { where: { archivedAt: null }, orderBy: { createdAt: "asc" } },
-        membership: { select: { memberNumber: true, status: true } },
+        boats: {
+          where: { archivedAt: null },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        },
+        membership: {
+          select: { memberNumber: true, status: true, portFee: true },
+        },
         membershipClaims: {
           where: { status: "PENDING" },
           orderBy: { createdAt: "desc" },
@@ -74,19 +113,7 @@ export const getMyProfile: GetMyProfile<void, MyProfile> = async (
     email: me.email,
     phone: me.phone,
     onboardedAt: me.onboardedAt,
-    boats: me.boats.map((b) => {
-      const crane = pickCrane(b, cranes);
-      return {
-        id: b.id,
-        name: b.name,
-        type: b.type,
-        lengthCm: b.lengthCm,
-        weightKg: b.weightKg,
-        weightIsEstimate: b.weightIsEstimate,
-        registrationNumber: b.registrationNumber,
-        crane: crane ? { name: crane.name, size: crane.size } : null,
-      };
-    }),
+    boats: me.boats.map((b) => toMyBoat(b, cranes)),
     membership: me.membership,
     pendingClaim: me.membershipClaims[0] ?? null,
     officePhone: settings?.contactPhone ?? null,
@@ -106,24 +133,59 @@ export const updateProfile: UpdateProfile<ProfileInput, void> = async (
     profileSchema,
     rawArgs,
   );
-  await context.entities.User.update({
-    where: { id: user.id },
-    data: { fullName, phone },
-  });
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { fullName, phone } }),
+    prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "profile.update",
+        entityType: "User",
+        entityId: user.id,
+        data: { fullName, phone },
+      },
+    }),
+  ]);
 };
 
-export const createBoat: CreateBoat<BoatInput, { id: string }> = async (
-  rawArgs,
-  context,
-) => {
+/** Admins may pass `forUserId` to manage a customer's boats. */
+const forUser = { forUserId: z.string().optional() };
+
+async function boatOwnerId(
+  user: { id: string; role: Role },
+  forUserId: string | undefined,
+): Promise<string> {
+  if (!forUserId || forUserId === user.id) return user.id;
+  if (!isAdmin(user)) throw new HttpError(403, "Admins only");
+  const owner = await prisma.user.findFirst({
+    where: { id: forUserId, deletedAt: null },
+  });
+  if (!owner) throw new HttpError(404, "User not found");
+  return owner.id;
+}
+
+export const createBoat: CreateBoat<
+  BoatInput & { forUserId?: string },
+  { id: string }
+> = async (rawArgs, context) => {
   const user = requireUser(context.user);
-  const data = ensureArgsSchemaOrThrowHttpError(boatInputSchema, rawArgs);
+  const { forUserId, ...data } = ensureArgsSchemaOrThrowHttpError(
+    boatInputSchema.extend(forUser),
+    rawArgs,
+  );
+  const ownerId = await boatOwnerId(user, forUserId);
   const boat = await context.entities.Boat.create({
     data: {
       ...data,
       registrationNumber: data.registrationNumber || null,
-      ownerId: user.id,
+      ownerId,
     },
+  });
+  await audit(prisma, {
+    actorId: user.id,
+    action: "boat.create",
+    entityType: "Boat",
+    entityId: boat.id,
+    data: { ...data },
   });
   return { id: boat.id };
 };
@@ -216,4 +278,97 @@ export const completeOnboarding: CompleteOnboarding<void, void> = async (
       data: { onboardedAt: new Date() },
     });
   }
+};
+
+// ---------------------------------------------------------------------------
+// Editing boats from "My account"
+// ---------------------------------------------------------------------------
+
+async function ownBoat(userId: string, boatId: string) {
+  const boat = await prisma.boat.findFirst({
+    where: { id: boatId, ownerId: userId, archivedAt: null },
+  });
+  if (!boat) throw new HttpError(404, "Boat not found");
+  return boat;
+}
+
+/** Upcoming bookings that still need the boat (not cancelled/expired). */
+function upcomingBookings(boatId: string) {
+  const today = new Date(
+    new Date().toISOString().slice(0, 10) + "T00:00:00.000Z",
+  );
+  return prisma.booking.findMany({
+    where: {
+      boatId,
+      status: { in: ["HELD", "CONFIRMED"] },
+      block: { date: { gte: today } },
+    },
+    select: { block: { select: { craneId: true } } },
+  });
+}
+
+export const updateBoat: UpdateBoat<
+  BoatInput & { id: string; forUserId?: string },
+  void
+> = async (rawArgs, context) => {
+  const user = requireUser(context.user);
+  const { id, forUserId, ...data } = ensureArgsSchemaOrThrowHttpError(
+    boatInputSchema.extend({ id: z.string(), ...forUser }),
+    rawArgs,
+  );
+  const current = await ownBoat(await boatOwnerId(user, forUserId), id);
+  // A size change could move the boat to another crane: not allowed while it
+  // has upcoming bookings on a different crane (those were placed in that
+  // crane's queue). Adding a missing width that confirms the crane is fine.
+  const cranes = await prisma.crane.findMany();
+  const after = pickCrane({ ...current, ...data }, cranes)?.id ?? null;
+  const booked = await upcomingBookings(id);
+  if (booked.some((b) => b.block.craneId !== after)) {
+    throw new HttpError(409, "BOAT_HAS_BOOKINGS", {
+      code: "BOAT_HAS_BOOKINGS",
+    });
+  }
+  await prisma.$transaction([
+    prisma.boat.update({
+      where: { id },
+      data: { ...data, registrationNumber: data.registrationNumber || null },
+    }),
+    prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "boat.update",
+        entityType: "Boat",
+        entityId: id,
+        data: { ...data },
+      },
+    }),
+  ]);
+};
+
+export const archiveBoat: ArchiveBoat<
+  { id: string; forUserId?: string },
+  void
+> = async (rawArgs, context) => {
+  const user = requireUser(context.user);
+  const { id, forUserId } = ensureArgsSchemaOrThrowHttpError(
+    z.object({ id: z.string(), ...forUser }),
+    rawArgs,
+  );
+  await ownBoat(await boatOwnerId(user, forUserId), id);
+  if ((await upcomingBookings(id)).length > 0) {
+    throw new HttpError(409, "BOAT_HAS_BOOKINGS", {
+      code: "BOAT_HAS_BOOKINGS",
+    });
+  }
+  await prisma.$transaction([
+    prisma.boat.update({ where: { id }, data: { archivedAt: new Date() } }),
+    prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "boat.archive",
+        entityType: "Boat",
+        entityId: id,
+      },
+    }),
+  ]);
 };

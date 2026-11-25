@@ -23,6 +23,11 @@ export const boatInputSchema = z.object({
     .int()
     .min(100, "boatForm.errors.lengthInvalid")
     .max(3000, "boatForm.errors.lengthInvalid"),
+  widthCm: z
+    .number("boatForm.errors.widthInvalid")
+    .int()
+    .min(50, "boatForm.errors.widthInvalid")
+    .max(1000, "boatForm.errors.widthInvalid"),
   weightKg: z
     .number("boatForm.errors.weightRequired")
     .int()

@@ -9,7 +9,8 @@ import {
   quote,
   scheduledBlock,
   startMinutesFor,
-  type PriceInput,
+  seasonTypeFor,
+  type PricingRules,
   type TemplateInput,
 } from "./engine";
 import {
@@ -225,70 +226,109 @@ describe("deadline and availability", () => {
 });
 
 describe("pricing", () => {
-  const prices: PriceInput[] = [
-    {
-      seasonType: "MAIN",
-      customerType: "MEMBER",
-      craneSize: "SMALL",
-      amountOre: 0,
-    },
-    {
-      seasonType: "MAIN",
-      customerType: "NON_MEMBER",
-      craneSize: "SMALL",
-      amountOre: 60000,
-    },
-    {
-      seasonType: "OFF",
-      customerType: "MEMBER",
-      craneSize: "SMALL",
-      amountOre: 40000,
-    },
-  ];
-  const seasons = [
-    { type: "OFF" as const, startDate: "2026-11-01", endDate: "2027-03-31" },
-  ];
+  // Tariff 2026: residents get 2 (full port fee) or 1 (half) free lifts a
+  // year, extra lifts 600 kr; non-residents pay the crane's price.
+  const rules: PricingRules = {
+    residentExtraLiftOre: 60000,
+    freeLiftsFullPortFee: 2,
+    freeLiftsHalfPortFee: 1,
+    freeLiftsInOffSeason: false,
+    seasons: [
+      { startMonth: 4, startDay: 1, endMonth: 5, endDay: 31 },
+      { startMonth: 10, startDay: 1, endMonth: 11, endDay: 30 },
+    ],
+  };
+  const yellow = { nonResidentPriceOre: 200000 };
+  const full = {
+    status: "ACTIVE" as const,
+    validUntil: null,
+    portFee: "FULL" as const,
+  };
+  const half = { ...full, portFee: "HALF" as const };
 
-  it("members are free in main season, pay in off-season", () => {
-    expect(
-      quote({
-        date: "2027-05-01",
-        craneSize: "SMALL",
-        isMember: true,
-        seasons,
-        prices,
-      })?.amountOre,
-    ).toBe(0);
-    expect(
-      quote({
-        date: "2027-01-10",
-        craneSize: "SMALL",
-        isMember: true,
-        seasons,
-        prices,
-      })?.amountOre,
-    ).toBe(40000);
+  it("knows the lifting seasons, including ones wrapping the new year", () => {
+    expect(seasonTypeFor("2027-04-01", rules.seasons)).toBe("MAIN");
+    expect(seasonTypeFor("2027-05-31", rules.seasons)).toBe("MAIN");
+    expect(seasonTypeFor("2027-06-01", rules.seasons)).toBe("OFF");
+    expect(seasonTypeFor("2027-11-30", rules.seasons)).toBe("MAIN");
+    const winter = [{ startMonth: 11, startDay: 15, endMonth: 2, endDay: 10 }];
+    expect(seasonTypeFor("2027-01-05", winter)).toBe("MAIN");
+    expect(seasonTypeFor("2027-03-01", winter)).toBe("OFF");
   });
 
-  it("non-members pay; missing price → null", () => {
+  it("full port fee: two free lifts a year, then the extra-lift price", () => {
+    const q = (used: number) =>
+      quote({
+        date: "2027-04-10",
+        crane: yellow,
+        membership: full,
+        freeLiftsUsed: used,
+        rules,
+      });
+    expect(q(0)).toMatchObject({
+      amountOre: 0,
+      freeLift: true,
+      customerType: "MEMBER",
+    });
+    expect(q(1)).toMatchObject({ amountOre: 0, freeLift: true });
+    expect(q(2)).toMatchObject({ amountOre: 60000, freeLift: false });
+  });
+
+  it("half port fee: one free lift", () => {
+    const q = (used: number) =>
+      quote({
+        date: "2027-04-10",
+        crane: yellow,
+        membership: half,
+        freeLiftsUsed: used,
+        rules,
+      });
+    expect(q(0).amountOre).toBe(0);
+    expect(q(1).amountOre).toBe(60000);
+  });
+
+  it("residents pay outside the lifting seasons unless allowed", () => {
+    const args = {
+      date: "2027-07-10",
+      crane: yellow,
+      membership: full,
+      freeLiftsUsed: 0,
+    };
+    expect(quote({ ...args, rules }).amountOre).toBe(60000);
+    expect(
+      quote({ ...args, rules: { ...rules, freeLiftsInOffSeason: true } })
+        .amountOre,
+    ).toBe(0);
+  });
+
+  it("non-residents pay the crane's price in every season", () => {
+    for (const date of ["2027-04-10", "2027-07-10"]) {
+      expect(
+        quote({
+          date,
+          crane: yellow,
+          membership: null,
+          freeLiftsUsed: 0,
+          rules,
+        }),
+      ).toMatchObject({
+        amountOre: 200000,
+        customerType: "NON_MEMBER",
+        freeLift: false,
+      });
+    }
+  });
+
+  it("an expired membership prices as non-resident", () => {
     expect(
       quote({
-        date: "2027-05-01",
-        craneSize: "SMALL",
-        isMember: false,
-        seasons,
-        prices,
-      })?.amountOre,
-    ).toBe(60000);
-    expect(
-      quote({
-        date: "2027-05-01",
-        craneSize: "BIG",
-        isMember: false,
-        seasons,
-        prices,
-      }),
-    ).toBeNull();
+        date: "2027-04-10",
+        crane: yellow,
+        membership: { ...full, validUntil: "2027-03-31" },
+        freeLiftsUsed: 0,
+        rules,
+      }).amountOre,
+    ).toBe(200000);
   });
 
   it("membership must be active and valid on the booking date", () => {

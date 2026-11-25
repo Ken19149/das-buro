@@ -1,5 +1,5 @@
 import { type AuthUser } from "wasp/auth";
-import { DarkModeSwitcher } from "../../client/components/DarkModeSwitcher";
+import { LanguageSwitcher } from "../../client/components/LanguageSwitcher";
 import { cn } from "../../client/utils";
 import { UserDropdown } from "../../user/UserDropdown";
 
@@ -75,7 +75,7 @@ export function Header(props: {
 
         <ul className="2xsm:gap-4 flex items-center gap-2">
           {/* <!-- Dark Mode Toggler --> */}
-          <DarkModeSwitcher />
+          <LanguageSwitcher />
           {/* <!-- Dark Mode Toggler --> */}
         </ul>
 

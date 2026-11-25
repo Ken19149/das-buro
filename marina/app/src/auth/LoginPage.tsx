@@ -1,33 +1,94 @@
-import { LoginForm } from "wasp/client/auth";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
+import { login } from "wasp/client/auth";
 import { Link as WaspRouterLink, routes } from "wasp/client/router";
-import { AuthPageLayout } from "./AuthPageLayout";
+import { bigInputClass, Field } from "../client/components/Field";
+import { Button } from "../client/components/ui/button";
+import { AuthPageLayout, PasswordInput } from "./AuthPageLayout";
 import { useRedirectIfLoggedIn } from "./hooks/useRedirectIfLoggedIn";
 
 export function LoginPage() {
   useRedirectIfLoggedIn();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setFailed(false);
+    try {
+      await login({ email: email.trim(), password });
+      navigate(routes.LandingPageRoute.to, { replace: true });
+    } catch {
+      setFailed(true);
+      setBusy(false);
+    }
+  };
 
   return (
-    <AuthPageLayout>
-      <LoginForm />
-      <br />
-      <span className="text-sm font-medium text-gray-900 dark:text-gray-900">
-        Don't have an account yet?{" "}
-        <WaspRouterLink to={routes.SignupRoute.to} className="underline">
-          Go to signup
-        </WaspRouterLink>
-        .
-      </span>
-      <br />
-      <span className="text-sm font-medium text-gray-900">
-        Forgot your password?{" "}
+    <AuthPageLayout
+      variant="login"
+      title={t("auth.login.title")}
+      intro={t("auth.login.intro")}
+    >
+      <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
+        <Field id="login-email" label={t("auth.email")}>
+          <input
+            id="login-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            className={bigInputClass}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </Field>
+        <Field id="login-password" label={t("auth.password")}>
+          <PasswordInput
+            id="login-password"
+            value={password}
+            onChange={setPassword}
+            autoComplete="current-password"
+          />
+        </Field>
+        {failed && (
+          <p role="alert" className="text-destructive text-lg font-medium">
+            {t("auth.login.failed")}
+          </p>
+        )}
+        <Button
+          type="submit"
+          size="lg"
+          className="h-14 text-lg"
+          disabled={busy || !email || !password}
+        >
+          {t("auth.login.submit")}
+        </Button>
         <WaspRouterLink
           to={routes.RequestPasswordResetRoute.to}
-          className="underline"
+          className="text-primary text-lg underline"
         >
-          Reset it
+          {t("auth.login.forgot")}
         </WaspRouterLink>
-        .
-      </span>
+      </form>
+
+      <div className="border-border mt-8 border-t pt-6">
+        <p className="mb-3 text-lg font-medium">{t("auth.login.noAccount")}</p>
+        <WaspRouterLink to={routes.SignupRoute.to}>
+          <Button
+            variant="outline"
+            size="lg"
+            className="h-14 w-full border-2 border-green-700 text-lg text-green-800"
+          >
+            {t("auth.login.toSignup")}
+          </Button>
+        </WaspRouterLink>
+      </div>
     </AuthPageLayout>
   );
 }

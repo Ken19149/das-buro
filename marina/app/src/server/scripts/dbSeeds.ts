@@ -9,11 +9,11 @@ import {
 /**
  * Development seed: `wasp db seed`.
  *
- * Creates settings, cranes, a weekly schedule, seasons, prices, an imported
- * member list and a handful of test accounts. All numbers here (crane limits,
- * prices, season dates, opening hours) are PLACEHOLDERS until the marina
- * confirms the real values — they then get entered through the admin UI, not
- * here.
+ * Creates settings, cranes, a weekly schedule, seasons, an imported member
+ * list and a handful of test accounts. Crane limits and prices follow the
+ * marina's website and tariff sheet 2026; opening hours are placeholders.
+ * Real values are maintained in the admin UI (Prices and rules, Weekly
+ * schedule, Cranes), not here.
  *
  * Test logins (password for all: DEV_PASSWORD):
  *   admin@marina.test     ADMIN
@@ -34,28 +34,32 @@ export async function seedDevData(prisma: PrismaClient) {
   await prisma.settings.create({
     data: {
       id: 1,
-      contactPhone: "+45 00 00 00 00",
-      contactEmail: "havnekontor@example.dk",
+      contactPhone: "+45 59 43 88 77",
+      contactEmail: "kontor@holbækmarina.dk",
+      contactAddress:
+        "Holbæk Marina Dragerup Vig, Strandmøllevej 249, 4300 Holbæk",
     },
   });
 
-  // --- Cranes: small < 3 t, big 3–8 t (per marina, to be confirmed). ---------
-  // Length isn't a known constraint yet, so it is set high enough to not matter.
+  // --- Cranes (website + tariff 2026) ---------------------------------------
+  // Yellow: < 8 t and max 3.75 m wide. Red: < 20 t and max 4.65 m wide.
   const small = await prisma.crane.create({
     data: {
-      name: "Lille kran",
+      name: "Gul kran",
       size: "SMALL",
-      maxBoatWeightKg: 3000,
-      maxBoatLengthCm: 2000,
+      maxBoatWeightKg: 8000,
+      maxBoatWidthCm: 375,
+      nonResidentPriceOre: 200000,
       sortOrder: 1,
     },
   });
   const big = await prisma.crane.create({
     data: {
-      name: "Stor kran",
+      name: "Rød kran",
       size: "BIG",
-      maxBoatWeightKg: 8000,
-      maxBoatLengthCm: 2000,
+      maxBoatWeightKg: 20000,
+      maxBoatWidthCm: 465,
+      nonResidentPriceOre: 300000,
       sortOrder: 2,
     },
   });
@@ -90,74 +94,22 @@ export async function seedDevData(prisma: PrismaClient) {
     data: { date: utcDate("2026-12-24"), reason: "Juleaften" },
   });
 
-  // --- Seasons & prices (placeholders) --------------------------------------
+  // --- Lifting seasons (website): launching and taking up -----------------
   await prisma.season.createMany({
     data: [
       {
-        name: "Vinter 2026/27",
-        type: "OFF",
-        startDate: utcDate("2026-11-01"),
-        endDate: utcDate("2027-03-31"),
+        name: "Søsætning",
+        startMonth: 4,
+        startDay: 1,
+        endMonth: 5,
+        endDay: 31,
       },
       {
-        name: "Sæson 2027",
-        type: "MAIN",
-        startDate: utcDate("2027-04-01"),
-        endDate: utcDate("2027-10-31"),
-      },
-    ],
-  });
-
-  const dkk = (n: number) => n * 100;
-  await prisma.price.createMany({
-    data: [
-      {
-        seasonType: "MAIN",
-        customerType: "MEMBER",
-        craneSize: "SMALL",
-        amountOre: 0,
-      },
-      {
-        seasonType: "MAIN",
-        customerType: "MEMBER",
-        craneSize: "BIG",
-        amountOre: 0,
-      },
-      {
-        seasonType: "MAIN",
-        customerType: "NON_MEMBER",
-        craneSize: "SMALL",
-        amountOre: dkk(600),
-      },
-      {
-        seasonType: "MAIN",
-        customerType: "NON_MEMBER",
-        craneSize: "BIG",
-        amountOre: dkk(900),
-      },
-      {
-        seasonType: "OFF",
-        customerType: "MEMBER",
-        craneSize: "SMALL",
-        amountOre: dkk(400),
-      },
-      {
-        seasonType: "OFF",
-        customerType: "MEMBER",
-        craneSize: "BIG",
-        amountOre: dkk(600),
-      },
-      {
-        seasonType: "OFF",
-        customerType: "NON_MEMBER",
-        craneSize: "SMALL",
-        amountOre: dkk(800),
-      },
-      {
-        seasonType: "OFF",
-        customerType: "NON_MEMBER",
-        craneSize: "BIG",
-        amountOre: dkk(1200),
+        name: "Optagning",
+        startMonth: 10,
+        startDay: 1,
+        endMonth: 11,
+        endDay: 30,
       },
     ],
   });
@@ -212,6 +164,7 @@ export async function seedDevData(prisma: PrismaClient) {
         name: "Havfruen",
         type: "SAILBOAT",
         lengthCm: 820,
+        widthCm: 290,
         weightKg: 2800,
         registrationNumber: "DK-1234",
       },
@@ -220,6 +173,7 @@ export async function seedDevData(prisma: PrismaClient) {
         name: "Store Bjørn",
         type: "MOTORBOAT",
         lengthCm: 1150,
+        widthCm: 410, // too wide for the yellow crane → red
         weightKg: 7000,
         weightIsEstimate: false,
       },
@@ -237,6 +191,7 @@ export async function seedDevData(prisma: PrismaClient) {
       name: "Måge",
       type: "MOTORBOAT",
       lengthCm: 650,
+      widthCm: 250,
       weightKg: 1500,
     },
   });
@@ -255,7 +210,7 @@ export async function seedDevData(prisma: PrismaClient) {
   });
 
   console.log(
-    `Seeded cranes, schedule, prices, ${
+    `Seeded cranes, schedule, seasons, ${
       memberRows.length + 1
     } members and 5 test users (password: ${DEV_PASSWORD}).`,
   );
