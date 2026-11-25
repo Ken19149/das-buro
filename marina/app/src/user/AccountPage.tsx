@@ -20,6 +20,7 @@ import {
   profileSchema,
   withoutError,
 } from "../onboarding/schemas";
+import { boatTypeText, cradleText } from "../boats/boatText";
 
 /** /account — the customer's own details, membership and boats (editable). */
 export function AccountPage() {
@@ -339,10 +340,7 @@ export function BoatItem({
           </p>
         )}
         <BoatForm
-          initial={{
-            ...b,
-            registrationNumber: b.registrationNumber ?? undefined,
-          }}
+          initial={b}
           submitLabel={t("common.save")}
           onSubmit={async (boat) => {
             setErrorKey(null);
@@ -373,8 +371,7 @@ export function BoatItem({
     <li className="border-border rounded-md border p-4 text-lg">
       <div className="font-semibold">{b.name}</div>
       <div className="text-muted-foreground">
-        {t(`boatForm.types.${b.type}`)} ·{" "}
-        {(b.lengthCm / 100).toLocaleString(locale)} m ·{" "}
+        {boatTypeText(b, t)} · {(b.lengthCm / 100).toLocaleString(locale)} m ·{" "}
         {b.widthCm !== null &&
           `${t("account.widthShort")} ${(b.widthCm / 100).toLocaleString(
             locale,
@@ -383,6 +380,9 @@ export function BoatItem({
         {(b.weightKg / 1000).toLocaleString(locale)} t
         {b.registrationNumber && ` · ${b.registrationNumber}`}
       </div>
+      {cradleText(b, t) && (
+        <div className="text-muted-foreground">{cradleText(b, t)}</div>
+      )}
       {b.needsWidth ? (
         <p className="mt-2 rounded-md bg-blue-50 p-3 font-medium text-blue-950">
           {t("account.needsWidth")}

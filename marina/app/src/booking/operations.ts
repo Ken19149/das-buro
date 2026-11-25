@@ -10,7 +10,7 @@ import * as z from "zod";
 import { requireUser } from "../server/auth";
 import { expireCheckoutSession, refundPayment } from "../payment/refunds";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
-import { needsWidth, pickCrane, type CraneSize } from "../shared/cranes";
+import { needsWidth, pickCrane } from "../shared/cranes";
 import {
   sendBookingCancelledSoon,
   sendBookingChangedSoon,
@@ -142,13 +142,15 @@ export type DayAvailability = {
 };
 
 export type AvailabilityResult = {
-  crane: { name: string; size: CraneSize } | null;
+  crane: { name: string } | null;
   /** No crane because the boat's width is missing (older registrations). */
   needsWidth: boolean;
   /** Free lifts left per calendar year shown, for residents. */
   freeLifts: Array<{ year: number; allowance: number; left: number }> | null;
   today: DateKey;
   changeDeadlineHours: number;
+  /** Last day customers can book (Settings.bookingHorizonDays from today). */
+  horizonEnd: DateKey;
   days: DayAvailability[];
 };
 
@@ -174,6 +176,7 @@ export const getAvailability: GetAvailability<
       freeLifts: null,
       today,
       changeDeadlineHours: settings.changeDeadlineHours,
+      horizonEnd: addDays(today, settings.bookingHorizonDays),
       days: [],
     };
   }
@@ -254,7 +257,7 @@ export const getAvailability: GetAvailability<
   }
 
   return {
-    crane: { name: crane.name, size: crane.size },
+    crane: { name: crane.name },
     needsWidth: false,
     freeLifts:
       membership && isMemberOn(from, membership)
@@ -269,6 +272,7 @@ export const getAvailability: GetAvailability<
         : null,
     today,
     changeDeadlineHours: settings.changeDeadlineHours,
+    horizonEnd,
     days,
   };
 };
@@ -328,7 +332,6 @@ export async function placeBooking(args: {
     weightKg: number;
     lengthCm: number;
     widthCm: number | null;
-    craneSizeOverride: CraneSize | null;
   };
   date: DateKey;
   period: Period;
@@ -735,7 +738,6 @@ export type MyBooking = {
   boatId: string;
   boatName: string;
   craneName: string;
-  craneSize: CraneSize;
   blockStartMinutes: number;
   blockEndMinutes: number;
   /** Unpaid booking whose place is still held: show "Pay now". */
@@ -800,7 +802,6 @@ export const getMyBookings: GetMyBookings<void, MyBookingsResult> = async (
       boatId: b.boatId,
       boatName: b.boat.name,
       craneName: b.block.crane.name,
-      craneSize: b.block.crane.size,
       blockStartMinutes: b.block.startMinutes,
       blockEndMinutes: b.block.endMinutes,
       canPay:

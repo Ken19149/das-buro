@@ -18,7 +18,7 @@ import { audit } from "../server/audit";
 import { requireUser } from "../server/auth";
 import { isAdmin } from "../shared/roles";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
-import { needsWidth, pickCrane, type CraneSize } from "../shared/cranes";
+import { needsWidth, pickCrane } from "../shared/cranes";
 import {
   boatInputSchema,
   claimSchema,
@@ -41,7 +41,10 @@ export type MyBoat = {
   weightKg: number;
   weightIsEstimate: boolean;
   registrationNumber: string | null;
-  crane: { name: string; size: CraneSize } | null;
+  typeOther: string | null;
+  cradle: "STANDARD" | "PRIVATE" | null;
+  landPlotNumber: string | null;
+  crane: { name: string } | null;
   /** Older registration without width: ask for it before booking. */
   needsWidth: boolean;
 };
@@ -78,7 +81,10 @@ export function toMyBoat(
     weightKg: b.weightKg,
     weightIsEstimate: b.weightIsEstimate,
     registrationNumber: b.registrationNumber,
-    crane: crane ? { name: crane.name, size: crane.size } : null,
+    typeOther: b.typeOther,
+    cradle: b.cradle,
+    landPlotNumber: b.landPlotNumber,
+    crane: crane ? { name: crane.name } : null,
     needsWidth: needsWidth(b, cranes),
   };
 }
@@ -183,6 +189,17 @@ async function boatOwnerId(
   return owner.id;
 }
 
+/** Form input → Boat columns: empty optional text is stored as null, and
+ * the extra fields only where they apply. */
+export function boatData(data: BoatInput) {
+  return {
+    ...data,
+    registrationNumber: data.registrationNumber || null,
+    typeOther: (data.type === "OTHER" && data.typeOther) || null,
+    landPlotNumber: (data.cradle === "PRIVATE" && data.landPlotNumber) || null,
+  };
+}
+
 export const createBoat: CreateBoat<
   BoatInput & { forUserId?: string },
   { id: string }
@@ -194,11 +211,7 @@ export const createBoat: CreateBoat<
   );
   const ownerId = await boatOwnerId(user, forUserId);
   const boat = await context.entities.Boat.create({
-    data: {
-      ...data,
-      registrationNumber: data.registrationNumber || null,
-      ownerId,
-    },
+    data: { ...boatData(data), ownerId },
   });
   await audit(prisma, {
     actorId: user.id,
@@ -351,7 +364,7 @@ export const updateBoat: UpdateBoat<
   await prisma.$transaction([
     prisma.boat.update({
       where: { id },
-      data: { ...data, registrationNumber: data.registrationNumber || null },
+      data: boatData(data),
     }),
     prisma.auditLog.create({
       data: {

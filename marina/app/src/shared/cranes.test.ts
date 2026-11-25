@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { needsWidth, pickCrane, type CraneLimits } from "./cranes";
+import {
+  needsWidth,
+  pickCrane,
+  weightOptions,
+  type CraneLimits,
+} from "./cranes";
 
 // The marina's cranes per its website: yellow < 8 t and ≤ 3.75 m wide,
 // red < 20 t and ≤ 4.65 m wide.
 const yellow: CraneLimits = {
   id: "y",
   name: "Gul kran",
-  size: "SMALL",
   maxBoatWeightKg: 8000,
   maxBoatWidthCm: 375,
   maxBoatLengthCm: null,
@@ -16,7 +20,6 @@ const yellow: CraneLimits = {
 const red: CraneLimits = {
   id: "r",
   name: "Rød kran",
-  size: "BIG",
   maxBoatWeightKg: 20000,
   maxBoatWidthCm: 465,
   maxBoatLengthCm: null,
@@ -65,15 +68,31 @@ describe("pickCrane", () => {
     expect(pickCrane(boat(1000, 250), [off, red])?.id).toBe("r");
   });
 
-  it("uses the staff override", () => {
+  it("prefers the crane with the lower weight limit", () => {
     expect(
-      pickCrane({ ...boat(1000, 250), craneSizeOverride: "BIG" }, cranes)?.id,
-    ).toBe("r");
+      pickCrane(boat(1000, 250), [{ ...red, sortOrder: 0 }, yellow])?.id,
+    ).toBe("y");
   });
 
   it("doesn't guess when the width is missing", () => {
     expect(pickCrane(boat(1000, null), cranes)).toBeNull();
     expect(needsWidth(boat(1000, null), cranes)).toBe(true);
     expect(needsWidth(boat(1000, 250), cranes)).toBe(false);
+  });
+});
+
+describe("weightOptions", () => {
+  it("adds an open-ended last choice and sorts the limits", () => {
+    expect(weightOptions([5000, 2000])).toEqual([
+      { maxKg: 2000, fromKg: 0, over: false },
+      { maxKg: 5000, fromKg: 2000, over: false },
+      { maxKg: 5001, fromKg: 5000, over: true },
+    ]);
+  });
+
+  it("ignores duplicates and nonsense", () => {
+    expect(weightOptions([2000, 2000, 0, -5]).map((o) => o.maxKg)).toEqual([
+      2000, 2001,
+    ]);
   });
 });

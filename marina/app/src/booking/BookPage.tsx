@@ -22,12 +22,15 @@ import {
   formatMinutes,
 } from "./format";
 import type { DayAvailability } from "./operations";
+import { MonthCalendar } from "./MonthCalendar";
 import { addDays, localToUtc, type DateKey } from "./time";
 
 const DAYS_PER_PAGE = 14;
 const BOOKABLE: Availability[] = ["AVAILABLE", "FEW_LEFT"];
 
 type Selection = { date: DateKey; period: Period };
+/** The chosen half-day, with the day it came from (list or calendar). */
+type Chosen = Selection & { day: DayAvailability };
 
 /**
  * /book            new booking
@@ -50,7 +53,9 @@ export function BookPage() {
 
   const [boatId, setBoatId] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState<DateKey | null>(null);
-  const [selected, setSelected] = useState<Selection | null>(null);
+  const [selected, setSelected] = useState<Chosen | null>(null);
+  // "list" = the next days; "calendar" = month view for booking far ahead.
+  const [view, setView] = useState<"list" | "calendar">("list");
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
   // Default boat: the one being moved, or the first boat.
@@ -80,12 +85,12 @@ export function BookPage() {
     );
 
   if (selected && boatId && availability.data) {
-    const day = availability.data.days.find((d) => d.date === selected.date);
+    const { day, ...selection } = selected;
     const boat = profile.boats.find((b) => b.id === boatId)!;
     return (
       <Shell>
         <ConfirmStep
-          selection={selected}
+          selection={selection}
           day={day}
           boatName={boat.name}
           craneName={availability.data.crane?.name ?? ""}
@@ -96,13 +101,13 @@ export function BookPage() {
             setErrorKey(null);
             try {
               if (changeId) {
-                await changeBooking({ bookingId: changeId, ...selected });
+                await changeBooking({ bookingId: changeId, ...selection });
                 navigate(`/bookings?changed=${changeId}`);
                 return;
               }
               const res = await createBooking({
                 boatId,
-                ...selected,
+                ...selection,
                 customerNote: note || undefined,
               });
               if (!res.needsPayment) {
@@ -215,20 +220,58 @@ export function BookPage() {
           </p>
         ))}
 
-        <ul className="flex flex-col gap-4">
-          {availability.data?.days.map((day) => (
-            <DayRow
-              key={day.date}
-              day={day}
-              isCurrent={(p) =>
-                changing?.date === day.date && changing.period === p
-              }
-              onPick={(period) => setSelected({ date: day.date, period })}
-            />
-          ))}
-        </ul>
+        {availability.data?.crane && today && boatId && (
+          <div
+            role="radiogroup"
+            aria-label={t("booking.calendar.view")}
+            className="mb-6 grid grid-cols-2 gap-3"
+          >
+            <ChoiceButton
+              selected={view === "list"}
+              onClick={() => setView("list")}
+            >
+              {t("booking.calendar.list")}
+            </ChoiceButton>
+            <ChoiceButton
+              selected={view === "calendar"}
+              onClick={() => setView("calendar")}
+            >
+              {t("booking.calendar.month")}
+            </ChoiceButton>
+          </div>
+        )}
 
-        {start && today && availability.data?.crane && (
+        {view === "calendar" && availability.data?.crane && today && boatId && (
+          <MonthCalendar
+            key={boatId}
+            boatId={boatId}
+            today={today}
+            horizonEnd={availability.data.horizonEnd}
+            isCurrent={(date, p) =>
+              changing?.date === date && changing.period === p
+            }
+            onPick={(date, period, day) => setSelected({ date, period, day })}
+          />
+        )}
+
+        {view === "list" && (
+          <ul className="flex flex-col gap-4">
+            {availability.data?.days.map((day) => (
+              <DayRow
+                key={day.date}
+                day={day}
+                isCurrent={(p) =>
+                  changing?.date === day.date && changing.period === p
+                }
+                onPick={(period) =>
+                  setSelected({ date: day.date, period, day })
+                }
+              />
+            ))}
+          </ul>
+        )}
+
+        {view === "list" && start && today && availability.data?.crane && (
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             {start > today && (
               <Button

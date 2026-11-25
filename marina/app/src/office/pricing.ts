@@ -216,16 +216,22 @@ export type PriceInfo = Omit<PricingData, "cranes" | "contactEmail"> & {
     nonResidentPriceOre: number;
   }>;
   contactEmail: string | null;
+  /** Weight choices for the boat form (see shared/cranes weightOptions). */
+  weightOptionsKg: number[];
 };
 
 export const getPriceInfo: GetPriceInfo<void, PriceInfo> = async () => {
-  const data = await loadPricingData();
+  const [data, settings] = await Promise.all([
+    loadPricingData(),
+    loadSettings(prisma),
+  ]);
   const cranes = await prisma.crane.findMany({
     where: { isActive: true },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
   return {
     ...data,
+    weightOptionsKg: settings.weightOptionsKg,
     seasons: data.seasons.map(({ id: _id, ...s }) => s),
     cranes: cranes.map((c) => ({
       name: c.name,

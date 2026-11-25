@@ -28,6 +28,7 @@ import {
   todayKey,
   type DateKey,
 } from "../booking/time";
+import { boatData } from "../onboarding/operations";
 import { boatInputSchema, phoneSchema } from "../onboarding/schemas";
 import { requireAdmin, requireStaff } from "../server/auth";
 import {
@@ -36,7 +37,6 @@ import {
   sendLoginInviteSoon,
 } from "../server/logins";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
-import type { CraneSize } from "../shared/cranes";
 
 const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -71,6 +71,9 @@ export type ScheduleBooking = {
     weightKg: number;
     weightIsEstimate: boolean;
     registrationNumber: string | null;
+    typeOther: string | null;
+    cradle: "STANDARD" | "PRIVATE" | null;
+    landPlotNumber: string | null;
   };
   noShowFeeOre: number | null;
   customerNote: string | null;
@@ -98,7 +101,6 @@ export type DaySchedule = {
   cranes: Array<{
     id: string;
     name: string;
-    size: CraneSize;
     blocks: ScheduleBlock[];
     /** Half-days with no opening hours (staff can open them). */
     offPeriods: Period[];
@@ -161,7 +163,6 @@ export const getDaySchedule: GetDaySchedule<
     cranes: cranes.map((crane) => ({
       id: crane.id,
       name: crane.name,
-      size: crane.size,
       offPeriods: PERIODS.filter(
         (period) =>
           !blocks.some((b) => b.craneId === crane.id && b.period === period) &&
@@ -235,6 +236,9 @@ export const getDaySchedule: GetDaySchedule<
                   weightKg: b.boat.weightKg,
                   weightIsEstimate: b.boat.weightIsEstimate,
                   registrationNumber: b.boat.registrationNumber,
+                  typeOther: b.boat.typeOther,
+                  cradle: b.boat.cradle,
+                  landPlotNumber: b.boat.landPlotNumber,
                 },
                 noShowFeeOre: b.noShowFeeOre,
                 customerNote: b.customerNote,
@@ -449,11 +453,7 @@ export const createCustomerByStaff: CreateCustomerByStaff<
     });
     if (email) await createEmailLogin(tx, user.id, email);
     const boat = await tx.boat.create({
-      data: {
-        ...args.boat,
-        registrationNumber: args.boat.registrationNumber || null,
-        ownerId: user.id,
-      },
+      data: { ...boatData(args.boat), ownerId: user.id },
     });
     let memberNumber: string | null = null;
     if (args.memberNumber) {

@@ -32,6 +32,7 @@ import { cn } from "../client/utils";
 import { isAdmin } from "../shared/roles";
 import type { Period } from "../booking/engine";
 import type { ScheduleBlock, ScheduleBooking } from "./operations";
+import { boatTypeText, cradleText } from "../boats/boatText";
 
 /** /admin?date=YYYY-MM-DD — the operators' day view (defaults to today). */
 export function DayPage({ user }: { user: AuthUser }) {
@@ -496,7 +497,7 @@ function BookingRow({
           <div className="text-lg font-semibold">
             {b.boat.name}
             <span className="text-muted-foreground ml-2 font-normal">
-              {t(`boatForm.types.${b.boat.type}`)} ·{" "}
+              {boatTypeText(b.boat, t)} ·{" "}
               {(b.boat.lengthCm / 100).toLocaleString(
                 lang === "da" ? "da-DK" : "en-GB",
               )}{" "}
@@ -512,6 +513,9 @@ function BookingRow({
               t{b.boat.registrationNumber && ` · ${b.boat.registrationNumber}`}
             </span>
           </div>
+          {cradleText(b.boat, t) && (
+            <div className="text-base">{cradleText(b.boat, t)}</div>
+          )}
           <div className="text-base">
             {canCancel ? (
               <Link

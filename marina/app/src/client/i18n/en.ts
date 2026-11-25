@@ -51,7 +51,7 @@ export const en = {
       shortPassword: "The password must be at least 8 characters.",
       passwordNeedsNumber: "The password must contain at least one number.",
       emailInUse:
-        "An account with this email already exists. Log in, or press \"Forgot your password?\".",
+        'An account with this email already exists. Log in, or press "Forgot your password?".',
     },
     forgot: {
       title: "Forgot password",
@@ -134,18 +134,29 @@ export const en = {
     weightHint: "Choose the closest range if you don't know the exact weight.",
     width: "Width / beam (metres)",
     widthHint: "The widest point of the boat, e.g. 3,2",
-    weightRanges: {
-      upTo2: "Under 2 tonnes",
-      "2to5": "2–5 tonnes",
-      "5to8": "5–8 tonnes",
-      "8to12": "8–12 tonnes",
-      "12to20": "12–20 tonnes",
-      over20: "Over 20 tonnes",
+    weightUnder: "Under {{t}} tonnes",
+    weightBetween: "{{from}}–{{to}} tonnes",
+    weightOver: "Over {{t}} tonnes",
+    typeOther: "What kind of boat?",
+    typeOtherHint: "E.g. catamaran, dinghy or motorsailer.",
+    cradle: "Cradle",
+    cradleHint: "What does the boat stand on when it is ashore?",
+    cradles: {
+      STANDARD: "The harbour's standard cradle",
+      PRIVATE: "My own cradle",
     },
+    landPlotNumber: "Land plot number",
+    cradleShort: {
+      STANDARD: "Harbour's cradle",
+      PRIVATE: "Own cradle",
+    },
+    landPlotShort: "land plot {{n}}",
+    landPlotNumberHint: "The number of your place ashore, if you have one.",
     exactWeightToggle: "I know the exact weight",
     exactWeight: "Exact weight (kg)",
     registrationNumber: "Registration number",
     errors: {
+      cradleRequired: "Choose what the boat stands on.",
       widthInvalid: "Enter the width in metres, e.g. 3,2",
       nameRequired: "Please enter the boat's name.",
       lengthInvalid: "Please enter the length in metres, e.g. 8.5",
@@ -201,6 +212,15 @@ export const en = {
       "Too big for our cranes (over 20 tonnes or wider than 4.65 m). You need to book an external crane company. Call the harbour office if you have questions.",
   },
   booking: {
+    calendar: {
+      view: "View",
+      list: "The next days",
+      month: "Calendar",
+      prevMonth: "Previous month",
+      nextMonth: "Next month",
+      legend:
+        "Tap a day with a border to see the free times. A dot means only a few places are left. Crossed-out days are fully booked.",
+    },
     freeLift: "Free (included lift)",
     freeLiftsLeft:
       "You have {{count}} of {{allowance}} free lifts left in {{year}}.",
@@ -566,6 +586,17 @@ export const en = {
         pricing_update: "Changed prices/rules",
       },
     },
+    weights: {
+      title: "Weight choices in the boat form",
+      intro:
+        "Boat owners who don't know the exact weight pick a weight range. Set the limits to match the cradles and cranes. Boats already registered keep their weight.",
+      label: "Upper limits in tonnes",
+      hint: 'Separate with semicolons, e.g. 2; 5; 8; 12; 20. "Over" the last one is added automatically.',
+      invalid:
+        "Enter 1–12 numbers between 0.1 and 100 tonnes, separated by semicolons.",
+      preview: "Boat owners see:",
+      saved: "Saved. The boat form uses the new choices.",
+    },
     cranes: {
       limitWeight: "Up to {{n}} t",
       limitWidth: "max {{n}} m wide",
@@ -581,11 +612,6 @@ export const en = {
       add: "+ Add crane",
       newTitle: "New crane",
       name: "Name",
-      size: "Size",
-      sizes: {
-        SMALL: "Small",
-        BIG: "Big",
-      },
       maxWeight: "Max boat weight (tonnes)",
       maxLength: "Max boat length (metres)",
       slots: "Time slots per boat",
@@ -610,7 +636,8 @@ export const en = {
       created: "Created",
       idHint:
         "The customer number and user ID never change, even if name, email or phone do.",
-      removed: "This account was removed on {{date}}. The history below is kept.",
+      removed:
+        "This account was removed on {{date}}. The history below is kept.",
       details: "Contact details",
       edit: "Edit details",
       saved: "Saved.",
@@ -645,7 +672,8 @@ export const en = {
       time: "time {{time}}",
       expected: "expected {{time}}",
       openDay: "Open day view",
-      doneCancelled: "The booking is cancelled and the customer has been emailed.",
+      doneCancelled:
+        "The booking is cancelled and the customer has been emailed.",
       doneRefunded:
         "The booking is cancelled, the payment refunded and the customer emailed.",
       log: "See this user's activity log",

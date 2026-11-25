@@ -3,9 +3,11 @@ import { HttpError, prisma } from "wasp/server";
 import type {
   GetCranes,
   SaveCrane,
+  SaveWeightOptions,
   SetUserMembership,
 } from "wasp/server/operations";
 import * as z from "zod";
+import { audit } from "../server/audit";
 import { requireAdmin } from "../server/auth";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 
@@ -16,7 +18,6 @@ import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 export type CraneRow = {
   id: string;
   name: string;
-  size: "SMALL" | "BIG";
   maxBoatWeightKg: number;
   maxBoatWidthCm: number | null;
   maxBoatLengthCm: number | null;
@@ -61,7 +62,6 @@ export const getCranes: GetCranes<void, CraneRow[]> = async (
   return cranes.map((c) => ({
     id: c.id,
     name: c.name,
-    size: c.size,
     maxBoatWeightKg: c.maxBoatWeightKg,
     maxBoatWidthCm: c.maxBoatWidthCm,
     maxBoatLengthCm: c.maxBoatLengthCm,
@@ -77,7 +77,6 @@ export const getCranes: GetCranes<void, CraneRow[]> = async (
 const craneSchema = z.object({
   id: z.string().optional(), // absent = create
   name: z.string().trim().min(1).max(60),
-  size: z.enum(["SMALL", "BIG"]),
   maxBoatWeightKg: z.number().int().min(100).max(100_000),
   maxBoatWidthCm: z.number().int().min(50).max(2_000).nullable(),
   maxBoatLengthCm: z.number().int().min(100).max(5_000).nullable(),
@@ -142,6 +141,47 @@ export const saveCrane: SaveCrane<
 // ---------------------------------------------------------------------------
 // Membership of a user (admin can set or remove it directly)
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Weight choices in the boat form
+// ---------------------------------------------------------------------------
+
+const weightArgs = z.object({
+  /** Upper limits in kg; "over the last one" is added automatically. */
+  weightOptionsKg: z
+    .array(z.number().int().min(100).max(100_000))
+    .min(1)
+    .max(12),
+});
+
+/**
+ * The office sets the weight choices owners pick from (e.g. to match the
+ * cradle sizes). Boats keep the weight they were saved with; only new
+ * choices change.
+ */
+export const saveWeightOptions: SaveWeightOptions<
+  z.infer<typeof weightArgs>,
+  void
+> = async (rawArgs, context) => {
+  const admin = requireAdmin(context.user);
+  const args = ensureArgsSchemaOrThrowHttpError(weightArgs, rawArgs);
+  const weightOptionsKg = [...new Set(args.weightOptionsKg)].sort(
+    (a, b) => a - b,
+  );
+  await prisma.$transaction(async (tx) => {
+    const before = await tx.settings.findUniqueOrThrow({ where: { id: 1 } });
+    await tx.settings.update({ where: { id: 1 }, data: { weightOptionsKg } });
+    await audit(tx, {
+      actorId: admin.id,
+      action: "pricing.update",
+      entityType: "Settings",
+      entityId: "1",
+      data: {
+        weightOptionsKg: { from: before.weightOptionsKg, to: weightOptionsKg },
+      },
+    });
+  });
+};
 
 const membershipArgs = z.object({
   userId: z.string(),

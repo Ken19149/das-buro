@@ -13,6 +13,7 @@ import {
 import {
   getCranes,
   saveCrane,
+  saveWeightOptions,
   setUserMembership,
 } from "./admin" with { type: "ref" };
 import {
@@ -56,6 +57,7 @@ export const officeSpec: Spec = [
     entities: ["Crane", "ScheduleTemplate", "Booking", "Block"],
   }),
   action(saveCrane, { entities: ["Crane", "ScheduleTemplate"] }),
+  action(saveWeightOptions, { entities: ["Settings"] }),
   action(setUserMembership, {
     entities: ["User", "Membership", "MembershipClaim"],
   }),

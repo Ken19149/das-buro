@@ -1,5 +1,7 @@
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { getPriceInfo, useQuery } from "wasp/client/operations";
 import { Button } from "../client/components/ui/button";
 import { bigInputClass, ChoiceButton, Field } from "../client/components/Field";
 import {
@@ -9,9 +11,37 @@ import {
   parseMetresToCm,
   type BoatInput,
 } from "../onboarding/schemas";
-import { WEIGHT_RANGES, type WeightRangeKey } from "../shared/cranes";
+import {
+  formatTonnes,
+  weightOptions,
+  type WeightOption,
+} from "../shared/cranes";
 
 const BOAT_TYPES = ["SAILBOAT", "MOTORBOAT", "OTHER"] as const;
+const CRADLES = ["STANDARD", "PRIVATE"] as const;
+
+/** A saved boat as the form gets it (older boats may lack width/cradle). */
+export type BoatFormInitial = Omit<
+  BoatInput,
+  "widthCm" | "cradle" | "typeOther" | "landPlotNumber" | "registrationNumber"
+> & {
+  widthCm: number | null;
+  cradle: BoatInput["cradle"] | null;
+  typeOther: string | null;
+  landPlotNumber: string | null;
+  registrationNumber?: string | null;
+};
+
+export function weightOptionLabel(o: WeightOption, t: TFunction, lang: string) {
+  if (o.over)
+    return t("boatForm.weightOver", { t: formatTonnes(o.fromKg, lang) });
+  if (o.fromKg === 0)
+    return t("boatForm.weightUnder", { t: formatTonnes(o.maxKg, lang) });
+  return t("boatForm.weightBetween", {
+    from: formatTonnes(o.fromKg, lang),
+    to: formatTonnes(o.maxKg, lang),
+  });
+}
 
 export function BoatForm({
   submitLabel,
@@ -21,12 +51,15 @@ export function BoatForm({
   submitLabel: string;
   onSubmit: (boat: BoatInput) => Promise<void>;
   /** Existing boat when editing (older boats may lack a width). */
-  initial?: Omit<BoatInput, "widthCm"> & { widthCm: number | null };
+  initial?: BoatFormInitial;
 }) {
   const { t, i18n } = useTranslation();
-  const initialRange = initial?.weightIsEstimate
-    ? WEIGHT_RANGES.find((r) => r.maxKg === initial.weightKg)?.key ?? null
-    : null;
+  // The office sets the weight choices (Kraner page); the defaults until loaded.
+  const { data: priceInfo } = useQuery(getPriceInfo);
+  const ranges = weightOptions(
+    priceInfo?.weightOptionsKg ?? [2000, 5000, 8000, 12000, 20000],
+  );
+  const initialRange = initial?.weightIsEstimate ? initial.weightKg : null;
   const [name, setName] = useState(initial?.name ?? "");
   const [type, setType] = useState<BoatInput["type"]>(
     initial?.type ?? "SAILBOAT",
@@ -45,14 +78,20 @@ export function BoatForm({
         )
       : "",
   );
-  const [weightRange, setWeightRange] = useState<WeightRangeKey | null>(
-    initialRange,
-  );
+  // Upper limit in kg of the chosen weight choice.
+  const [weightRange, setWeightRange] = useState<number | null>(initialRange);
   const [knowsExactWeight, setKnowsExactWeight] = useState(
     !!initial && !initialRange,
   );
   const [exactWeight, setExactWeight] = useState(
     initial && !initialRange ? String(initial.weightKg) : "",
+  );
+  const [typeOther, setTypeOther] = useState(initial?.typeOther ?? "");
+  const [cradle, setCradle] = useState<BoatInput["cradle"] | null>(
+    initial?.cradle ?? null,
+  );
+  const [landPlotNumber, setLandPlotNumber] = useState(
+    initial?.landPlotNumber ?? "",
   );
   const [registrationNumber, setRegistrationNumber] = useState(
     initial?.registrationNumber ?? "",
@@ -65,7 +104,7 @@ export function BoatForm({
     e.preventDefault();
     const weightKg = knowsExactWeight
       ? Number(exactWeight.replace(/\D/g, "")) || NaN
-      : WEIGHT_RANGES.find((r) => r.key === weightRange)?.maxKg ?? NaN;
+      : ranges.find((r) => r.maxKg === weightRange)?.maxKg ?? NaN;
 
     const parsed = boatInputSchema.safeParse({
       name,
@@ -75,6 +114,10 @@ export function BoatForm({
       weightKg,
       weightIsEstimate: !knowsExactWeight,
       registrationNumber: registrationNumber || undefined,
+      typeOther: type === "OTHER" ? typeOther || undefined : undefined,
+      cradle: cradle ?? undefined,
+      landPlotNumber:
+        cradle === "PRIVATE" ? landPlotNumber || undefined : undefined,
     });
     if (!parsed.success) {
       const errs = fieldErrors(parsed.error);
@@ -125,6 +168,27 @@ export function BoatForm({
           ))}
         </div>
       </Field>
+
+      {type === "OTHER" && (
+        <Field
+          id="boat-type-other"
+          label={t("boatForm.typeOther")}
+          hint={t("boatForm.typeOtherHint")}
+          optional
+          error={errors.typeOther}
+        >
+          <input
+            id="boat-type-other"
+            className={bigInputClass}
+            value={typeOther}
+            onChange={(e) => {
+              setTypeOther(e.target.value);
+              clear("typeOther");
+            }}
+            autoComplete="off"
+          />
+        </Field>
+      )}
 
       <Field
         id="boat-length"
@@ -187,16 +251,16 @@ export function BoatForm({
             id="boat-weight"
             className="grid gap-3 sm:grid-cols-2"
           >
-            {WEIGHT_RANGES.map((r) => (
+            {ranges.map((r) => (
               <ChoiceButton
-                key={r.key}
-                selected={weightRange === r.key}
+                key={r.maxKg}
+                selected={weightRange === r.maxKg}
                 onClick={() => {
-                  setWeightRange(r.key);
+                  setWeightRange(r.maxKg);
                   clear("weightKg");
                 }}
               >
-                {t(`boatForm.weightRanges.${r.key}`)}
+                {weightOptionLabel(r, t, i18n.language)}
               </ChoiceButton>
             ))}
           </div>
@@ -214,6 +278,53 @@ export function BoatForm({
           {t("boatForm.exactWeightToggle")}
         </label>
       </Field>
+
+      <Field
+        id="boat-cradle"
+        label={t("boatForm.cradle")}
+        hint={t("boatForm.cradleHint")}
+        error={errors.cradle}
+      >
+        <div
+          role="radiogroup"
+          id="boat-cradle"
+          className="grid gap-3 sm:grid-cols-2"
+        >
+          {CRADLES.map((c) => (
+            <ChoiceButton
+              key={c}
+              selected={cradle === c}
+              onClick={() => {
+                setCradle(c);
+                clear("cradle");
+              }}
+            >
+              {t(`boatForm.cradles.${c}`)}
+            </ChoiceButton>
+          ))}
+        </div>
+      </Field>
+
+      {cradle === "PRIVATE" && (
+        <Field
+          id="boat-landplot"
+          label={t("boatForm.landPlotNumber")}
+          hint={t("boatForm.landPlotNumberHint")}
+          optional
+          error={errors.landPlotNumber}
+        >
+          <input
+            id="boat-landplot"
+            className={bigInputClass}
+            value={landPlotNumber}
+            onChange={(e) => {
+              setLandPlotNumber(e.target.value);
+              clear("landPlotNumber");
+            }}
+            autoComplete="off"
+          />
+        </Field>
+      )}
 
       <Field
         id="boat-reg"

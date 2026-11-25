@@ -52,7 +52,7 @@ export const da: Translations = {
       shortPassword: "Adgangskoden skal være mindst 8 tegn.",
       passwordNeedsNumber: "Adgangskoden skal indeholde mindst ét tal.",
       emailInUse:
-        "Der findes allerede en konto med denne e-mail. Log ind, eller tryk \"Glemt din adgangskode?\".",
+        'Der findes allerede en konto med denne e-mail. Log ind, eller tryk "Glemt din adgangskode?".',
     },
     forgot: {
       title: "Glemt adgangskode",
@@ -138,18 +138,29 @@ export const da: Translations = {
       "Vælg det nærmeste interval, hvis du ikke kender den præcise vægt.",
     width: "Bredde (meter)",
     widthHint: "Bådens største bredde, f.eks. 3,2",
-    weightRanges: {
-      upTo2: "Under 2 ton",
-      "2to5": "2–5 ton",
-      "5to8": "5–8 ton",
-      "8to12": "8–12 ton",
-      "12to20": "12–20 ton",
-      over20: "Over 20 ton",
+    weightUnder: "Under {{t}} ton",
+    weightBetween: "{{from}}–{{to}} ton",
+    weightOver: "Over {{t}} ton",
+    typeOther: "Hvilken slags båd?",
+    typeOtherHint: "F.eks. katamaran, jolle eller motorsejler.",
+    cradle: "Bukkesæt",
+    cradleHint: "Hvad står båden på, når den er på land?",
+    cradles: {
+      STANDARD: "Havnens standard-bukkesæt",
+      PRIVATE: "Mit eget bukkesæt",
     },
+    landPlotNumber: "Landpladsnummer",
+    cradleShort: {
+      STANDARD: "Havnens bukkesæt",
+      PRIVATE: "Eget bukkesæt",
+    },
+    landPlotShort: "landplads {{n}}",
+    landPlotNumberHint: "Nummeret på din plads på land, hvis du har en.",
     exactWeightToggle: "Jeg kender den præcise vægt",
     exactWeight: "Præcis vægt (kg)",
     registrationNumber: "Registreringsnummer",
     errors: {
+      cradleRequired: "Vælg hvad båden står på.",
       widthInvalid: "Skriv bredden i meter, f.eks. 3,2",
       nameRequired: "Skriv venligst bådens navn.",
       lengthInvalid: "Skriv længden i meter, f.eks. 8,5",
@@ -205,6 +216,15 @@ export const da: Translations = {
       "For stor til havnens kraner (over 20 ton eller bredere end 4,65 m). Du skal selv bestille et eksternt kranfirma. Ring til havnekontoret, hvis du har spørgsmål.",
   },
   booking: {
+    calendar: {
+      view: "Visning",
+      list: "De næste dage",
+      month: "Kalender",
+      prevMonth: "Forrige måned",
+      nextMonth: "Næste måned",
+      legend:
+        "Tryk på en dag med en ramme for at se de ledige tider. En prik betyder, at der er få pladser tilbage. Overstregede dage er fuldt bookede.",
+    },
     freeLift: "Gratis (inkluderet løft)",
     freeLiftsLeft:
       "Du har {{count}} af {{allowance}} gratis kranløft tilbage i {{year}}.",
@@ -567,6 +587,16 @@ export const da: Translations = {
         pricing_update: "Ændrede priser/regler",
       },
     },
+    weights: {
+      title: "Vægtvalg i bådformularen",
+      intro:
+        "Bådejere, der ikke kender den præcise vægt, vælger et vægtinterval. Sæt grænserne, så de passer til bukkesættene og kranerne. Både, der allerede er oprettet, beholder deres vægt.",
+      label: "Øvre grænser i ton",
+      hint: 'Adskil med semikolon, f.eks. 2; 5; 8; 12; 20. "Over" den sidste tilføjes automatisk.',
+      invalid: "Skriv 1–12 tal mellem 0,1 og 100 ton, adskilt med semikolon.",
+      preview: "Bådejerne ser:",
+      saved: "Gemt. Bådformularen bruger de nye valg.",
+    },
     cranes: {
       limitWeight: "Op til {{n}} t",
       limitWidth: "max {{n}} m bred",
@@ -582,11 +612,6 @@ export const da: Translations = {
       add: "+ Tilføj kran",
       newTitle: "Ny kran",
       name: "Navn",
-      size: "Størrelse",
-      sizes: {
-        SMALL: "Lille",
-        BIG: "Stor",
-      },
       maxWeight: "Maks. bådvægt (ton)",
       maxLength: "Maks. bådlængde (meter)",
       slots: "Tidsrum pr. båd",
@@ -611,8 +636,7 @@ export const da: Translations = {
       created: "Oprettet",
       idHint:
         "Kundenummer og bruger-ID ændrer sig aldrig, heller ikke hvis navn, e-mail eller telefon gør.",
-      removed:
-        "Kontoen blev fjernet {{date}}. Historikken nedenfor er gemt.",
+      removed: "Kontoen blev fjernet {{date}}. Historikken nedenfor er gemt.",
       details: "Kontaktoplysninger",
       edit: "Ret oplysninger",
       saved: "Gemt.",
@@ -626,7 +650,8 @@ export const da: Translations = {
         "Gemt. Kunden har fået en e-mail med et link til at vælge adgangskode.",
       login: "Login",
       hasLogin: "Kan logge ind på hjemmesiden",
-      noLogin: "Intet login (booket i telefonen). Tilføj en e-mail for at give kunden et.",
+      noLogin:
+        "Intet login (booket i telefonen). Tilføj en e-mail for at give kunden et.",
       sendInvite: "Send link til at vælge adgangskode",
       inviteSent: "Sendt. Linket virker i 30 minutter.",
       language: "Sprog i e-mails",

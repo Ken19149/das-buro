@@ -46,7 +46,6 @@ export async function seedDevData(prisma: PrismaClient) {
   const small = await prisma.crane.create({
     data: {
       name: "Gul kran",
-      size: "SMALL",
       maxBoatWeightKg: 8000,
       maxBoatWidthCm: 375,
       nonResidentPriceOre: 200000,
@@ -56,7 +55,6 @@ export async function seedDevData(prisma: PrismaClient) {
   const big = await prisma.crane.create({
     data: {
       name: "Rød kran",
-      size: "BIG",
       maxBoatWeightKg: 20000,
       maxBoatWidthCm: 465,
       nonResidentPriceOre: 300000,

@@ -1,11 +1,19 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AuthUser } from "wasp/auth";
-import { getCranes, saveCrane, useQuery } from "wasp/client/operations";
+import {
+  getCranes,
+  getPriceInfo,
+  saveCrane,
+  saveWeightOptions,
+  useQuery,
+} from "wasp/client/operations";
+import { weightOptionLabel } from "../boats/BoatForm";
+import { weightOptions } from "../shared/cranes";
 import { Breadcrumb } from "../admin/layout/Breadcrumb";
 import { DefaultLayout } from "../admin/layout/DefaultLayout";
 import { parseMetresToCm } from "../onboarding/schemas";
-import { bigInputClass, ChoiceButton, Field } from "../client/components/Field";
+import { bigInputClass, Field } from "../client/components/Field";
 import { Button } from "../client/components/ui/button";
 import { cn } from "../client/utils";
 import { formatKroner } from "../booking/format";
@@ -49,7 +57,6 @@ export function CranesPage({ user }: { user: AuthUser }) {
                   <h2 className="text-xl font-semibold">
                     {c.name}
                     <span className="text-muted-foreground ml-2 text-base font-normal">
-                      ({t(`office.cranes.sizes.${c.size}`)}) ·{" "}
                       {c.isActive
                         ? t("office.cranes.active")
                         : t("office.cranes.inactive")}
@@ -132,7 +139,120 @@ export function CranesPage({ user }: { user: AuthUser }) {
           </Button>
         )}
       </div>
+
+      <WeightOptionsSection />
     </DefaultLayout>
+  );
+}
+
+/**
+ * The weight choices owners pick from in the boat form ("Under 2 ton",
+ * "2–5 ton", …). The office types the upper limits in tonnes; "over the
+ * last one" is added automatically.
+ */
+function WeightOptionsSection() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const { data } = useQuery(getPriceInfo);
+  const [text, setText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; key: string } | null>(
+    null,
+  );
+  if (!data) return null;
+
+  const toText = (kg: number[]) =>
+    kg
+      .map((k) =>
+        (k / 1000).toLocaleString(lang === "en" ? "en-GB" : "da-DK", {
+          maximumFractionDigits: 2,
+        }),
+      )
+      .join("; ");
+  const value = text ?? toText(data.weightOptionsKg);
+  // "2; 5; 8" or "2,5; 5" → kg. Semicolons or spaces separate; comma is decimal.
+  const parsed = value
+    .split(/[;\s]+/)
+    .filter(Boolean)
+    .map((p) => Math.round(Number(p.replace(",", ".")) * 1000));
+  const valid =
+    parsed.length > 0 &&
+    parsed.length <= 12 &&
+    parsed.every((n) => Number.isFinite(n) && n >= 100 && n <= 100_000);
+
+  return (
+    <section className="border-border mt-12 max-w-3xl border-t pt-8">
+      <h2 className="mb-2 text-2xl font-semibold">
+        {t("office.weights.title")}
+      </h2>
+      <p className="text-muted-foreground mb-4 text-lg">
+        {t("office.weights.intro")}
+      </p>
+      <Field
+        id="weight-options"
+        label={t("office.weights.label")}
+        hint={t("office.weights.hint")}
+        error={!valid ? "office.weights.invalid" : undefined}
+      >
+        <input
+          id="weight-options"
+          className={bigInputClass}
+          value={value}
+          inputMode="decimal"
+          onChange={(e) => {
+            setText(e.target.value);
+            setMessage(null);
+          }}
+        />
+      </Field>
+      {valid && (
+        <div className="mt-4">
+          <p className="mb-2 text-lg font-medium">
+            {t("office.weights.preview")}
+          </p>
+          <ul className="flex flex-wrap gap-2">
+            {weightOptions(parsed).map((o) => (
+              <li
+                key={o.maxKg}
+                className="border-input rounded-md border px-3 py-2 text-base"
+              >
+                {weightOptionLabel(o, t, lang)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {message && (
+        <p
+          role={message.ok ? "status" : "alert"}
+          className={cn(
+            "mt-4 text-lg font-medium",
+            message.ok ? "text-green-800" : "text-destructive",
+          )}
+        >
+          {t(message.key)}
+        </p>
+      )}
+      <Button
+        size="lg"
+        className="mt-4 h-14 text-lg"
+        disabled={!valid || busy || text === null}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await saveWeightOptions({ weightOptionsKg: parsed });
+            setText(null);
+            setMessage({ ok: true, key: "office.weights.saved" });
+          } catch {
+            setMessage({ ok: false, key: "common.somethingWentWrong" });
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {t("common.save")}
+      </Button>
+    </section>
   );
 }
 
@@ -149,7 +269,6 @@ function CraneForm({
   const locale = i18n.language === "da" ? "da-DK" : "en-GB";
   const num = (n: number) => n.toLocaleString(locale);
   const [name, setName] = useState(crane?.name ?? "");
-  const [size, setSize] = useState<"SMALL" | "BIG">(crane?.size ?? "SMALL");
   const [weight, setWeight] = useState(
     crane ? num(crane.maxBoatWeightKg / 1000) : "",
   );
@@ -193,7 +312,6 @@ function CraneForm({
       await saveCrane({
         id: crane?.id,
         name,
-        size,
         maxBoatWeightKg: weightKg,
         maxBoatWidthCm: widthCm,
         maxBoatLengthCm: lengthCm,
@@ -225,23 +343,6 @@ function CraneForm({
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-      </Field>
-      <Field id="crane-size" label={t("office.cranes.size")}>
-        <div
-          role="radiogroup"
-          id="crane-size"
-          className="grid gap-3 sm:grid-cols-2"
-        >
-          {(["SMALL", "BIG"] as const).map((s) => (
-            <ChoiceButton
-              key={s}
-              selected={size === s}
-              onClick={() => setSize(s)}
-            >
-              {t(`office.cranes.sizes.${s}`)}
-            </ChoiceButton>
-          ))}
-        </div>
       </Field>
       <div className="grid gap-6 sm:grid-cols-2">
         <Field id="crane-weight" label={t("office.cranes.maxWeight")}>

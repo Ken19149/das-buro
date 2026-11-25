@@ -35,6 +35,11 @@ export const boatInputSchema = z.object({
     .max(100_000, "boatForm.errors.exactWeightInvalid"),
   weightIsEstimate: z.boolean(),
   registrationNumber: z.string().trim().max(40).optional(),
+  /** Free text when type is OTHER, e.g. "Katamaran". */
+  typeOther: z.string().trim().max(60).optional(),
+  cradle: z.enum(["STANDARD", "PRIVATE"], "boatForm.errors.cradleRequired"),
+  /** "Landplads" number, asked for boats on their own cradle. */
+  landPlotNumber: z.string().trim().max(20).optional(),
 });
 
 export const claimSchema = z.object({

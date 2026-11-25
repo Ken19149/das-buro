@@ -154,9 +154,10 @@ enum BoatType {
   OTHER
 }
 
-enum CraneSize {
-  SMALL
-  BIG
+// Who provides the cradle (bukkesæt) the boat stands on ashore.
+enum CradleType {
+  STANDARD // the marina's
+  PRIVATE // the owner's own
 }
 
 model Boat {
@@ -170,14 +171,14 @@ model Boat {
   name               String
   registrationNumber String?
   type               BoatType   @default(OTHER)
+  typeOther          String? // free text when type is OTHER, e.g. "Katamaran"
   lengthCm           Int
   widthCm            Int? // beam; null for boats registered before width was asked
   weightKg           Int
   weightIsEstimate   Boolean    @default(true) // owner picked a range rather than knowing the exact weight
   notes              String?
-
-  // Staff can force a crane size, e.g. for an unusual hull. null = decided by crane limits.
-  craneSizeOverride  CraneSize?
+  cradle             CradleType? // null = not asked yet (boats added before)
+  landPlotNumber     String? // "landplads" number, for boats on their own cradle
 
   // Boats are never hard-deleted once they have bookings; they are archived.
   archivedAt         DateTime?
@@ -193,7 +194,6 @@ model Boat {
 model Crane {
   id              String             @id @default(uuid())
   name            String // shown to customers and staff, e.g. "Gul kran"
-  size            CraneSize
   maxBoatWeightKg Int
   maxBoatWidthCm  Int? // null = no width limit
   maxBoatLengthCm Int? // null = no length limit
@@ -416,6 +416,9 @@ model Settings {
   changeDeadlineHours Int          @default(72) // changes/cancellation allowed until this many hours before the block starts
   holdMinutes         Int          @default(15) // how long an unpaid booking keeps its place
   bookingHorizonDays  Int          @default(90) // how far ahead customers can book
+  // Weight choices in the boat form, as upper limits in kg ("2–5 t" = 5000).
+  // A last "over N t" choice is added automatically.
+  weightOptionsKg     Int[]        @default([2000, 5000, 8000, 12000, 20000])
   refundPolicy        RefundPolicy @default(NONE)
 
   // Pricing (see the tariff sheet). Non-resident prices are per crane.
