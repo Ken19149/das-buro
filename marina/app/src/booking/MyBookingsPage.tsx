@@ -367,7 +367,7 @@ function BookingCard({
             {t("myBookings.change")}
           </Button>
         )}
-        {b.canChange && (
+        {b.canCancel && (
           <Button
             variant="outline"
             size="lg"
@@ -378,7 +378,7 @@ function BookingCard({
           </Button>
         )}
       </div>
-      {!b.canChange &&
+      {!b.canCancel &&
         (b.status === "CONFIRMED" || b.status === "HELD") &&
         data.officePhone && (
           <p className="text-muted-foreground mt-3 text-base">

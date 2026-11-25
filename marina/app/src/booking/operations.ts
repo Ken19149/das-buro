@@ -516,7 +516,11 @@ export const cancelBooking: CancelBooking<
   // breakdown, including bookings they made for themselves. Customers only
   // before the deadline.
   const byStaff = isAdmin(user);
-  if (!byStaff && now >= deadline)
+  // An unpaid reservation (waiting for payment) can always be dropped: no
+  // money has moved, and it frees the place for others sooner.
+  const unpaidHold =
+    booking.status === "HELD" && booking.paymentStatus !== "PAID";
+  if (!byStaff && !unpaidHold && now >= deadline)
     throw bookingError(409, "TOO_LATE_TO_CHANGE");
 
   await prisma.$transaction(async (tx) => {
@@ -743,6 +747,7 @@ export type MyBooking = {
   changeDeadline: Date;
   canChange: boolean;
   holdExpiresAt: Date | null;
+  canCancel: boolean;
   /** Cancelled by the harbour office (not by the customer). */
   cancelledByOffice: boolean;
   cancelledAt: Date | null;
@@ -809,6 +814,10 @@ export const getMyBookings: GetMyBookings<void, MyBookingsResult> = async (
       changeDeadline: deadline,
       canChange:
         (b.status === "CONFIRMED" || b.status === "HELD") && now < deadline,
+      // Same rule as cancelBooking: unpaid reservations any time.
+      canCancel:
+        ((b.status === "CONFIRMED" || b.status === "HELD") && now < deadline) ||
+        (b.status === "HELD" && b.paymentStatus !== "PAID"),
       holdExpiresAt: b.holdExpiresAt,
       cancelledByOffice:
         b.status === "CANCELLED" &&
