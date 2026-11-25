@@ -173,6 +173,17 @@ export const en = {
     editBoat: "Edit",
     removeBoat: "Remove",
     removeConfirm: "Remove {{name}} from your boats?",
+    delete: {
+      title: "Delete my account",
+      intro:
+        "Your login and email are deleted. Bookings you have had are kept for the harbour's records.",
+      button: "Delete my account",
+      confirm: "Are you sure? You can't log in again with this account.",
+      yes: "Yes, delete my account",
+      hasBookings:
+        "You have upcoming bookings. Cancel them first, or call the harbour office.",
+      done: "Your account has been deleted.",
+    },
     removeYes: "Yes, remove",
     saved: "Saved.",
     hasBookingsRemove: "This boat has upcoming bookings. Cancel them first.",
@@ -397,6 +408,9 @@ export const en = {
       seeDay: "See the day",
       noLogin: "no login",
       noBoats: "This customer has no boat yet.",
+      email: "Email",
+      emailHint:
+        "If you add an email, the customer gets a login and an email to choose a password, so they can book online later.",
     },
     errors: {
       MEMBER_NOT_FOUND: "No member with that number.",
@@ -531,6 +545,7 @@ export const en = {
         user_role_update: "Changed role",
         user_remove: "Removed account",
         user_update: "Edited user details",
+        user_invite: "Sent password link",
         profile_update: "Updated own details",
         boat_create: "Added boat",
         boat_update: "Edited boat",
@@ -596,6 +611,15 @@ export const en = {
       emailChangeNote:
         "The customer will log in with the new email from now on. The password stays the same.",
       emailTaken: "Another account already uses this email.",
+      emailInviteNote:
+        "The customer gets a login with this email and an email with a link to choose a password.",
+      savedInvited:
+        "Saved. The customer has been emailed a link to choose a password.",
+      login: "Login",
+      hasLogin: "Can log in on the website",
+      noLogin: "No login (booked by phone). Add an email to give them one.",
+      sendInvite: "Email a link to choose a password",
+      inviteSent: "Sent. The link works for 30 minutes.",
       language: "Language for emails",
       languages: { da: "Danish", en: "English" },
       boats: "Boats",

@@ -218,6 +218,10 @@ function CustomerStep({ onPick }: { onPick: (c: CustomerResult) => void }) {
 const personSchema = z.object({
   fullName: z.string().trim().min(2, "validation.fullNameRequired"),
   phone: phoneSchema,
+  email: z.union([
+    z.literal(""),
+    z.string().trim().pipe(z.email("validation.emailInvalid")),
+  ]),
 });
 
 function NewCustomerForm({
@@ -231,6 +235,7 @@ function NewCustomerForm({
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [memberNumber, setMemberNumber] = useState("");
+  const [email, setEmail] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
@@ -270,6 +275,24 @@ function NewCustomerForm({
           }}
         />
       </Field>
+      <Field
+        id="nc-email"
+        label={t("office.book.email")}
+        hint={t("office.book.emailHint")}
+        error={errors.email}
+        optional
+      >
+        <input
+          id="nc-email"
+          type="email"
+          className={bigInputClass}
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setErrors((x) => withoutError(x, "email"));
+          }}
+        />
+      </Field>
       <Field id="nc-member" label={t("office.book.memberNumber")} optional>
         <input
           id="nc-member"
@@ -288,7 +311,11 @@ function NewCustomerForm({
       <BoatForm
         submitLabel={t("office.book.createCustomer")}
         onSubmit={async (boat) => {
-          const parsed = personSchema.safeParse({ fullName, phone });
+          const parsed = personSchema.safeParse({
+            fullName,
+            phone,
+            email: email.trim(),
+          });
           if (!parsed.success) {
             setErrors(fieldErrors(parsed.error));
             return;
@@ -308,7 +335,9 @@ function NewCustomerForm({
             setErrorKey(
               code === "MEMBER_NOT_FOUND" || code === "MEMBER_ALREADY_LINKED"
                 ? `office.errors.${code}`
-                : "common.somethingWentWrong",
+                : code === "EMAIL_TAKEN"
+                  ? "office.userPage.emailTaken"
+                  : "common.somethingWentWrong",
             );
           }
         }}

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { type AuthUser } from "wasp/auth";
 import {
+  adminSendLoginInvite,
   adminUpdateUser,
   cancelBooking,
   createBoat,
@@ -230,7 +231,9 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
                   <th className="p-3 font-semibold">
                     {t("office.userPage.day")}
                   </th>
-                  <th className="p-3 font-semibold">{t("office.userPage.boats")}</th>
+                  <th className="p-3 font-semibold">
+                    {t("office.userPage.boats")}
+                  </th>
                   <th className="p-3 font-semibold">
                     {t("office.userPage.status")}
                   </th>
@@ -484,34 +487,36 @@ function DetailsForm({ u }: { u: UserDetail }) {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<"saved" | "invited" | null>(null);
   const set = (key: keyof typeof f, value: string) => {
     setF((x) => ({ ...x, [key]: value }));
     setErrors((e) => {
       const { [key]: _gone, ...rest } = e;
       return rest;
     });
-    setSaved(false);
+    setSaved(null);
   };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = profileSchema.safeParse(f);
     const next = parsed.success ? {} : fieldErrors(parsed.error);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()))
+    const mail = f.email.trim();
+    // Phone customers may have no email; anyone with a login needs one.
+    if (mail ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) : u.hasLogin)
       next.email = "validation.emailInvalid";
     if (Object.keys(next).length > 0) return setErrors(next);
     setBusy(true);
     try {
-      await adminUpdateUser({
+      const res = await adminUpdateUser({
         userId: u.id,
         fullName: f.fullName,
         phone: f.phone,
-        email: f.email.trim(),
+        email: mail,
         preferredLanguage: f.preferredLanguage,
       });
       setEditing(false);
-      setSaved(true);
+      setSaved(res.invited ? "invited" : "saved");
     } catch (err) {
       const code =
         (err as { data?: { code?: string } })?.data?.code ??
@@ -530,14 +535,16 @@ function DetailsForm({ u }: { u: UserDetail }) {
     return (
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 className="text-2xl font-semibold">{t("office.userPage.details")}</h2>
+          <h2 className="text-2xl font-semibold">
+            {t("office.userPage.details")}
+          </h2>
           <Button
             variant="outline"
             size="lg"
             className="h-12 text-base"
             onClick={() => {
               setEditing(true);
-              setSaved(false);
+              setSaved(null);
             }}
           >
             {t("office.userPage.edit")}
@@ -545,7 +552,10 @@ function DetailsForm({ u }: { u: UserDetail }) {
         </div>
         {saved && (
           <p role="status" className="mb-3 text-lg font-medium text-green-800">
-            ✓ {t("office.userPage.saved")}
+            ✓{" "}
+            {saved === "invited"
+              ? t("office.userPage.savedInvited")
+              : t("office.userPage.saved")}
           </p>
         )}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-lg">
@@ -564,8 +574,25 @@ function DetailsForm({ u }: { u: UserDetail }) {
               "—"
             )}
           </dd>
-          <dt className="text-muted-foreground">{t("office.userPage.email")}</dt>
+          <dt className="text-muted-foreground">
+            {t("office.userPage.email")}
+          </dt>
           <dd className="break-all">{u.email ?? "—"}</dd>
+          <dt className="text-muted-foreground">
+            {t("office.userPage.login")}
+          </dt>
+          <dd>
+            {u.hasLogin ? (
+              <span className="flex flex-col items-start gap-2">
+                {t("office.userPage.hasLogin")}
+                <InviteButton userId={u.id} />
+              </span>
+            ) : (
+              <span className="text-muted-foreground">
+                {t("office.userPage.noLogin")}
+              </span>
+            )}
+          </dd>
           <dt className="text-muted-foreground">
             {t("office.userPage.language")}
           </dt>
@@ -599,16 +626,21 @@ function DetailsForm({ u }: { u: UserDetail }) {
 
   return (
     <section className="max-w-xl">
-      <h2 className="mb-4 text-2xl font-semibold">{t("office.userPage.details")}</h2>
+      <h2 className="mb-4 text-2xl font-semibold">
+        {t("office.userPage.details")}
+      </h2>
       <form className="flex flex-col gap-4" onSubmit={save} noValidate>
         {field("fullName", t("account.name"))}
         {field("phone", t("account.phone"), "tel")}
         {field("email", t("office.userPage.email"), "email")}
-        {f.email.trim().toLowerCase() !== (u.email ?? "") && (
-          <p className="rounded-md bg-amber-50 p-3 text-base text-amber-950">
-            {t("office.userPage.emailChangeNote")}
-          </p>
-        )}
+        {f.email.trim().toLowerCase() !== (u.email ?? "") &&
+          f.email.trim() !== "" && (
+            <p className="rounded-md bg-amber-50 p-3 text-base text-amber-950">
+              {u.hasLogin
+                ? t("office.userPage.emailChangeNote")
+                : t("office.userPage.emailInviteNote")}
+            </p>
+          )}
         <label className="flex flex-col gap-1 text-lg">
           <span className="font-medium">{t("office.userPage.language")}</span>
           <select
@@ -655,5 +687,45 @@ function DetailsForm({ u }: { u: UserDetail }) {
         </div>
       </form>
     </section>
+  );
+}
+
+/** Email the customer a link to choose their password (again). */
+function InviteButton({ userId }: { userId: string }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<"idle" | "busy" | "sent" | "error">(
+    "idle",
+  );
+  if (state === "sent")
+    return (
+      <span role="status" className="text-base font-medium text-green-800">
+        ✓ {t("office.userPage.inviteSent")}
+      </span>
+    );
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-10 text-base"
+        disabled={state === "busy"}
+        onClick={async () => {
+          setState("busy");
+          try {
+            await adminSendLoginInvite({ userId });
+            setState("sent");
+          } catch {
+            setState("error");
+          }
+        }}
+      >
+        {t("office.userPage.sendInvite")}
+      </Button>
+      {state === "error" && (
+        <span role="alert" className="text-destructive text-base">
+          {t("common.somethingWentWrong")}
+        </span>
+      )}
+    </span>
   );
 }

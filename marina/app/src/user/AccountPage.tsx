@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
   archiveBoat,
   createBoat,
+  deleteMyAccount,
   getMyProfile,
   updateBoat,
   updateProfile,
@@ -82,7 +83,95 @@ export function AccountPage() {
           </Button>
         )}
       </section>
+
+      <DeleteAccountSection />
     </main>
+  );
+}
+
+/** The customer removes their own account (login and email gone, history kept). */
+function DeleteAccountSection() {
+  const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+
+  return (
+    <section className="border-border border-t pt-8">
+      <h2 className="mb-2 text-2xl font-semibold">
+        {t("account.delete.title")}
+      </h2>
+      <p className="text-muted-foreground mb-4 text-lg">
+        {t("account.delete.intro")}
+      </p>
+      {errorKey && (
+        <p role="alert" className="text-destructive mb-4 text-lg font-medium">
+          {t(errorKey)}
+        </p>
+      )}
+      {!confirming ? (
+        <Button
+          variant="outline"
+          size="lg"
+          className="text-destructive h-14 w-full text-lg sm:w-auto"
+          onClick={() => {
+            setConfirming(true);
+            setErrorKey(null);
+          }}
+        >
+          {t("account.delete.button")}
+        </Button>
+      ) : (
+        <div className="border-destructive flex flex-col gap-3 rounded-md border-2 p-4">
+          <p className="text-lg font-medium">{t("account.delete.confirm")}</p>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Button
+              variant="destructive"
+              size="lg"
+              className="h-14 text-lg"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  // Remember for the login page: the session ends with the
+                  // account, and the app may redirect there before we do.
+                  try {
+                    sessionStorage.setItem("accountDeleted", "1");
+                  } catch {
+                    // Private mode: the login page then just shows no message.
+                  }
+                  await deleteMyAccount();
+                  // The login and session are gone: full reload to the login
+                  // page, which confirms the deletion.
+                  window.location.assign("/login?deleted=1");
+                } catch (err) {
+                  const code =
+                    (err as { data?: { code?: string } })?.data?.code ??
+                    (err as Error)?.message;
+                  setErrorKey(
+                    code === "HAS_UPCOMING_BOOKINGS"
+                      ? "account.delete.hasBookings"
+                      : "common.somethingWentWrong",
+                  );
+                  setConfirming(false);
+                  setBusy(false);
+                }
+              }}
+            >
+              {t("account.delete.yes")}
+            </Button>
+            <Button
+              variant="outline"
+              size="lg"
+              className="h-14 text-lg"
+              onClick={() => setConfirming(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

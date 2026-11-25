@@ -1,13 +1,17 @@
 // Admin: remove accounts, and the activity log ("who did what").
 import type { Prisma } from "@prisma/client";
 import { HttpError, prisma } from "wasp/server";
-import type { GetAuditLog, RemoveUser } from "wasp/server/operations";
+import type {
+  DeleteMyAccount,
+  GetAuditLog,
+  RemoveUser,
+} from "wasp/server/operations";
 import * as z from "zod";
 import { loadSettings } from "../booking/queue";
 import { fromDateKey, toDateKey, todayKey } from "../booking/time";
 import { audit } from "../server/audit";
 import { LOG_CATEGORIES } from "../shared/log";
-import { requireAdmin } from "../server/auth";
+import { requireAdmin, requireUser } from "../server/auth";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 
 // ---------------------------------------------------------------------------
@@ -32,6 +36,24 @@ export const removeUser: RemoveUser<{ userId: string }, void> = async (
   );
   if (userId === admin.id)
     throw new HttpError(400, "You cannot remove yourself");
+  await deactivateUser(userId, admin.id);
+};
+
+/**
+ * "Slet min konto" on the account page: the customer removes their own
+ * account, the same way an admin would.
+ */
+export const deleteMyAccount: DeleteMyAccount<void, void> = async (
+  _args,
+  context,
+) => {
+  const user = requireUser(context.user);
+  if (user.role !== "CUSTOMER")
+    throw new HttpError(400, "Staff accounts are removed by an admin");
+  await deactivateUser(user.id, user.id);
+};
+
+async function deactivateUser(userId: string, actorId: string) {
   const settings = await loadSettings(prisma);
   const today = todayKey(new Date(), settings.timeZone);
 
@@ -65,7 +87,7 @@ export const removeUser: RemoveUser<{ userId: string }, void> = async (
       where: { userId, status: "PENDING" },
       data: {
         status: "REJECTED",
-        reviewedById: admin.id,
+        reviewedById: actorId,
         reviewedAt: new Date(),
       },
     });
@@ -74,14 +96,19 @@ export const removeUser: RemoveUser<{ userId: string }, void> = async (
       data: { deletedAt: new Date(), email: null, role: "CUSTOMER" },
     });
     await audit(tx, {
-      actorId: admin.id,
+      actorId,
       action: "user.remove",
       entityType: "User",
       entityId: userId,
-      data: { name: user.fullName, email: user.email, role: user.role },
+      data: {
+        name: user.fullName,
+        email: user.email,
+        role: user.role,
+        byCustomer: actorId === userId,
+      },
     });
   });
-};
+}
 
 // ---------------------------------------------------------------------------
 // Activity log

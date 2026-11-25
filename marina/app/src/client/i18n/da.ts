@@ -177,6 +177,17 @@ export const da: Translations = {
     editBoat: "Ret",
     removeBoat: "Fjern",
     removeConfirm: "Fjern {{name}} fra dine både?",
+    delete: {
+      title: "Slet min konto",
+      intro:
+        "Dit login og din e-mail slettes. Bookinger, du har haft, gemmes i havnens regnskab.",
+      button: "Slet min konto",
+      confirm: "Er du sikker? Du kan ikke logge ind med denne konto igen.",
+      yes: "Ja, slet min konto",
+      hasBookings:
+        "Du har kommende bookinger. Aflys dem først, eller ring til havnekontoret.",
+      done: "Din konto er slettet.",
+    },
     removeYes: "Ja, fjern",
     saved: "Gemt.",
     hasBookingsRemove: "Båden har kommende bookinger. Aflys dem først.",
@@ -398,6 +409,9 @@ export const da: Translations = {
       seeDay: "Se dagen",
       noLogin: "uden login",
       noBoats: "Kunden har ingen båd endnu.",
+      email: "E-mail",
+      emailHint:
+        "Skriver du en e-mail, får kunden et login og en e-mail med et link til at vælge adgangskode, så kunden selv kan booke senere.",
     },
     errors: {
       MEMBER_NOT_FOUND: "Intet medlem med det nummer.",
@@ -532,6 +546,7 @@ export const da: Translations = {
         user_role_update: "Ændrede rolle",
         user_remove: "Fjernede konto",
         user_update: "Rettede brugeroplysninger",
+        user_invite: "Sendte link til adgangskode",
         profile_update: "Rettede egne oplysninger",
         boat_create: "Tilføjede båd",
         boat_update: "Rettede båd",
@@ -598,6 +613,15 @@ export const da: Translations = {
       emailChangeNote:
         "Kunden logger fremover ind med den nye e-mail. Adgangskoden er den samme.",
       emailTaken: "En anden konto bruger allerede denne e-mail.",
+      emailInviteNote:
+        "Kunden får et login med denne e-mail og en e-mail med et link til at vælge adgangskode.",
+      savedInvited:
+        "Gemt. Kunden har fået en e-mail med et link til at vælge adgangskode.",
+      login: "Login",
+      hasLogin: "Kan logge ind på hjemmesiden",
+      noLogin: "Intet login (booket i telefonen). Tilføj en e-mail for at give kunden et.",
+      sendInvite: "Send link til at vælge adgangskode",
+      inviteSent: "Sendt. Linket virker i 30 minutter.",
       language: "Sprog i e-mails",
       languages: { da: "Dansk", en: "Engelsk" },
       boats: "Både",

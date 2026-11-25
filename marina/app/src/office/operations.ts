@@ -30,6 +30,11 @@ import {
 } from "../booking/time";
 import { boatInputSchema, phoneSchema } from "../onboarding/schemas";
 import { requireAdmin, requireStaff } from "../server/auth";
+import {
+  createEmailLogin,
+  ensureEmailFree,
+  sendLoginInviteSoon,
+} from "../server/logins";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 import type { CraneSize } from "../shared/cranes";
 
@@ -405,6 +410,14 @@ export const searchCustomers: SearchCustomers<
 const newCustomerArgs = z.object({
   fullName: z.string().trim().min(2, "validation.fullNameRequired").max(120),
   phone: phoneSchema,
+  // Optional. Given: the customer also gets a login and an email to choose
+  // their password, so they can book online later.
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.union([z.literal(""), z.email("validation.emailInvalid")]))
+    .optional(),
   memberNumber: z.string().trim().max(20).optional(),
   boat: boatInputSchema,
 });
@@ -422,15 +435,19 @@ export const createCustomerByStaff: CreateCustomerByStaff<
   const staff = requireAdmin(context.user);
   const args = ensureArgsSchemaOrThrowHttpError(newCustomerArgs, rawArgs);
 
-  return prisma.$transaction(async (tx) => {
+  const email = args.email || null;
+  const result = await prisma.$transaction(async (tx) => {
+    if (email) await ensureEmailFree(tx, email);
     const user = await tx.user.create({
       data: {
         role: "CUSTOMER",
         fullName: args.fullName,
         phone: args.phone,
+        email,
         onboardedAt: new Date(),
       },
     });
+    if (email) await createEmailLogin(tx, user.id, email);
     const boat = await tx.boat.create({
       data: {
         ...args.boat,
@@ -463,6 +480,7 @@ export const createCustomerByStaff: CreateCustomerByStaff<
         action: "customer.create",
         entityType: "User",
         entityId: user.id,
+        data: { loginCreated: !!email },
       },
     });
     return {
@@ -470,9 +488,9 @@ export const createCustomerByStaff: CreateCustomerByStaff<
       customerNumber: user.customerNumber,
       name: args.fullName,
       phone: args.phone,
-      email: null,
+      email,
       memberNumber,
-      hasLogin: false,
+      hasLogin: !!email,
       boats: [
         {
           id: boat.id,
@@ -483,6 +501,8 @@ export const createCustomerByStaff: CreateCustomerByStaff<
       ],
     };
   });
+  if (email) sendLoginInviteSoon(result.id);
+  return result;
 };
 
 const staffBookingArgs = z.object({

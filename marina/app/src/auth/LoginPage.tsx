@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { login } from "wasp/client/auth";
 import { Link as WaspRouterLink, routes } from "wasp/client/router";
 import { bigInputClass, Field } from "../client/components/Field";
@@ -12,6 +12,18 @@ export function LoginPage() {
   useRedirectIfLoggedIn();
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  // Set by "Slet min konto" just before the account (and session) is deleted.
+  // Cleared on the next login (not here: React may run this twice).
+  const [deleted] = useState(() => {
+    try {
+      return (
+        !!sessionStorage.getItem("accountDeleted") || !!params.get("deleted")
+      );
+    } catch {
+      return !!params.get("deleted");
+    }
+  });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [failed, setFailed] = useState(false);
@@ -23,6 +35,11 @@ export function LoginPage() {
     setFailed(false);
     try {
       await login({ email: email.trim(), password });
+      try {
+        sessionStorage.removeItem("accountDeleted");
+      } catch {
+        // Nothing stored.
+      }
       navigate(routes.LandingPageRoute.to, { replace: true });
     } catch {
       setFailed(true);
@@ -36,6 +53,14 @@ export function LoginPage() {
       title={t("auth.login.title")}
       intro={t("auth.login.intro")}
     >
+      {deleted && (
+        <p
+          role="status"
+          className="mb-6 rounded-md border-2 border-green-600 bg-green-50 p-4 text-lg font-medium text-green-900"
+        >
+          ✓ {t("account.delete.done")}
+        </p>
+      )}
       <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
         <Field id="login-email" label={t("auth.email")}>
           <input

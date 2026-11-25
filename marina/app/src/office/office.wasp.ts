@@ -15,8 +15,16 @@ import {
   saveCrane,
   setUserMembership,
 } from "./admin" with { type: "ref" };
-import { getAuditLog, removeUser } from "./accounts" with { type: "ref" };
-import { adminUpdateUser, getUserDetail } from "./users" with { type: "ref" };
+import {
+  deleteMyAccount,
+  getAuditLog,
+  removeUser,
+} from "./accounts" with { type: "ref" };
+import {
+  adminSendLoginInvite,
+  adminUpdateUser,
+  getUserDetail,
+} from "./users" with { type: "ref" };
 import {
   getPriceInfo,
   getPricing,
@@ -61,9 +69,13 @@ export const officeSpec: Spec = [
   action(removeUser, {
     entities: ["User", "Boat", "Membership", "MembershipClaim", "Booking"],
   }),
+  action(deleteMyAccount, {
+    entities: ["User", "Boat", "Membership", "MembershipClaim", "Booking"],
+  }),
   query(getUserDetail, {
     entities: [...BOOKING, "Membership", "Settings"],
   }),
   action(adminUpdateUser, { entities: ["User", "AuditLog"] }),
+  action(adminSendLoginInvite, { entities: ["User", "AuditLog"] }),
   query(getAuditLog, { entities: ["AuditLog", "User", "Booking"] }),
 ];
