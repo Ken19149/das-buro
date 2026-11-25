@@ -7,6 +7,7 @@ import {
   cancelBooking,
   createBoat,
   getUserDetail,
+  updateUserRole,
   useQuery,
 } from "wasp/client/operations";
 import {
@@ -93,7 +94,29 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
           </dt>
           <dd>{new Date(u.createdAt).toLocaleDateString("da-DK")}</dd>
           <dt className="text-muted-foreground">{t("office.users.role")}</dt>
-          <dd>{t(`office.users.roles.${u.role}`)}</dd>
+          <dd>
+            {u.deletedAt || me.id === u.id ? (
+              t(`office.users.roles.${u.role}`)
+            ) : (
+              <select
+                aria-label={t("office.users.role")}
+                className="border-input bg-background h-11 rounded-md border px-2 text-base"
+                value={u.role}
+                onChange={(e) =>
+                  updateUserRole({
+                    id: u.id,
+                    role: e.target.value as UserDetail["role"],
+                  })
+                }
+              >
+                {(["CUSTOMER", "OPERATOR", "ADMIN"] as const).map((r) => (
+                  <option key={r} value={r}>
+                    {t(`office.users.roles.${r}`)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </dd>
           {noShows > 0 && (
             <>
               <dt className="text-muted-foreground">

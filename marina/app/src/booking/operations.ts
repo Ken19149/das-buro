@@ -11,7 +11,11 @@ import { requireUser } from "../server/auth";
 import { expireCheckoutSession, refundPayment } from "../payment/refunds";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 import { needsWidth, pickCrane, type CraneSize } from "../shared/cranes";
-import { sendBookingConfirmationSoon, sendBookingCancelledSoon } from "./emails";
+import {
+  sendBookingCancelledSoon,
+  sendBookingChangedSoon,
+  sendBookingConfirmationSoon,
+} from "./emails";
 import { isAdmin } from "../shared/roles";
 import {
   availability,
@@ -554,8 +558,9 @@ export const cancelBooking: CancelBooking<
       byStaff ? "cancelled_by_staff" : "cancelled_before_deadline",
     );
   }
-  // Tell the customer when the office cancelled for them.
-  if (byStaff && booking.customerId !== user.id)
+  // Confirm the cancellation by email (wording depends on who cancelled).
+  // An unpaid hold that is dropped was never confirmed: no email.
+  if (booking.status === "CONFIRMED")
     sendBookingCancelledSoon(booking.id, refundable);
   return { refunded: refundable };
 };
@@ -709,6 +714,7 @@ export const changeBooking: ChangeBooking<
       },
     });
   });
+  sendBookingChangedSoon(booking.id);
 };
 
 // ---------------------------------------------------------------------------
@@ -763,7 +769,9 @@ export const getMyBookings: GetMyBookings<void, MyBookingsResult> = async (
       customerId: user.id,
       // Everything the customer should see, history included. Unpaid holds
       // that ran out (EXPIRED) are left out: they were never real bookings.
-      status: { in: ["HELD", "CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELLED"] },
+      status: {
+        in: ["HELD", "CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELLED"],
+      },
       OR: [{ status: { not: "HELD" } }, { holdExpiresAt: { gt: now } }],
     },
     include: { block: { include: { crane: true } }, boat: true },

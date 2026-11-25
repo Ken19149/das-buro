@@ -89,7 +89,52 @@ export function UsersTable() {
 
       {isLoading && <LoadingSpinner />}
 
-      <div className="overflow-x-auto">
+      {/* Phones and iPads: one card per user; tap the name for everything else. */}
+      <ul className="divide-border divide-y lg:hidden">
+        {data?.users.map((u) => (
+          <li key={u.id}>
+            <Link
+              to={`/admin/users/${u.id}`}
+              className="hover:bg-muted/40 flex flex-col gap-1 p-4 text-base"
+            >
+              <span className="text-primary text-lg font-medium underline">
+                {u.fullName ?? u.email ?? "—"}
+              </span>
+              <span className="text-muted-foreground">
+                {t("office.users.customerNo", { n: u.customerNumber })}
+                {u.phone && ` · ${u.phone}`}
+              </span>
+              <span className="text-muted-foreground break-all">
+                {u.email ?? "—"}
+              </span>
+              <span className="flex flex-wrap gap-x-3">
+                {u.deletedAt ? (
+                  t("office.users.removedOn", {
+                    date: new Date(u.deletedAt).toLocaleDateString("da-DK"),
+                  })
+                ) : (
+                  <>
+                    <span>{t(`office.users.roles.${u.role}`)}</span>
+                    {u.membership && (
+                      <span>
+                        {u.membership.memberNumber} ·{" "}
+                        {t(`office.portFee.${u.membership.portFee}`)}
+                      </span>
+                    )}
+                    {u._count.bookings > 0 && (
+                      <span className="font-semibold text-amber-800">
+                        {t("office.users.noShows")}: {u._count.bookings}
+                      </span>
+                    )}
+                  </>
+                )}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden overflow-x-auto lg:block">
         <table className="w-full text-left text-base">
           <thead className="border-border border-b">
             <tr>

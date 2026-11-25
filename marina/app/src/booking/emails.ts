@@ -34,11 +34,14 @@ const texts = {
 
 const confirmTexts = {
   da: {
-    subject: (d: string) => `Bekræftelse: kranbooking ${d}`,
+    subject: (d: string, changed: boolean) =>
+      changed ? `Ændret: kranbooking ${d}` : `Bekræftelse: kranbooking ${d}`,
     period: { MORNING: "formiddag", AFTERNOON: "eftermiddag" },
     lines: (a: ConfirmArgs) => [
       `Hej ${a.name}`,
-      `Tak for din booking. Her er de vigtigste oplysninger:`,
+      a.changed
+        ? `Din booking er flyttet. Her er den nye tid:`
+        : `Tak for din booking. Her er de vigtigste oplysninger:`,
       [
         `Dag: ${a.date} (${a.period})`,
         a.finalTime
@@ -62,11 +65,16 @@ const confirmTexts = {
     office: (p: string) => `${p} – betales på havnekontoret`,
   },
   en: {
-    subject: (d: string) => `Confirmation: crane booking ${d}`,
+    subject: (d: string, changed: boolean) =>
+      changed
+        ? `Changed: crane booking ${d}`
+        : `Confirmation: crane booking ${d}`,
     period: { MORNING: "morning", AFTERNOON: "afternoon" },
     lines: (a: ConfirmArgs) => [
       `Hi ${a.name}`,
-      `Thank you for your booking. Here are the details:`,
+      a.changed
+        ? `Your booking has been moved. Here is the new time:`
+        : `Thank you for your booking. Here are the details:`,
       [
         `Day: ${a.date} (${a.period})`,
         a.finalTime
@@ -92,6 +100,7 @@ const confirmTexts = {
 } as const;
 
 type ConfirmArgs = {
+  changed: boolean;
   name: string;
   date: string;
   period: string;
@@ -122,72 +131,7 @@ export async function sendBookingConfirmation(bookingId: string) {
   });
   if (claimed.count === 0) return;
   try {
-    const b = await prisma.booking.findUniqueOrThrow({
-      where: { id: bookingId },
-      include: {
-        customer: true,
-        boat: true,
-        block: { include: { crane: true } },
-      },
-    });
-    if (!b.customer.email || b.customer.deletedAt) return; // office tells phone customers
-    const settings = await loadSettings(prisma);
-    const lang = b.customer.preferredLanguage;
-    const t = confirmTexts[lang];
-    const dateKey = toDateKey(b.block.date);
-    const d = formatDateLong(dateKey, lang);
-    const deadline = changeDeadline(
-      { date: dateKey, startMinutes: b.block.startMinutes },
-      settings.changeDeadlineHours,
-      settings.timeZone,
-    );
-    const start =
-      b.assignedStartMinutes ??
-      (b.slotOffset !== null
-        ? startMinutesFor(b.block, b.slotOffset)
-        : b.block.startMinutes);
-    const price =
-      b.priceOre === 0
-        ? b.freeLift
-          ? t.freeLift
-          : t.free
-        : b.paymentStatus === "OFFICE"
-          ? t.office(formatKr(b.priceOre, lang))
-          : formatKr(b.priceOre, lang);
-    const lines = t.lines({
-      name: b.customer.fullName ?? "",
-      date: d,
-      period: t.period[b.block.period],
-      time: formatMinutes(start),
-      finalTime: b.assignedStartMinutes !== null,
-      crane: b.block.crane.name,
-      boat: b.boat.name,
-      price,
-      deadline: new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZone: settings.timeZone,
-      }).format(deadline),
-      deadlineHours: settings.changeDeadlineHours,
-      link: `${config.frontendUrl}/bookings`,
-      phone: settings.contactPhone,
-    });
-    const text = lines.join("\n\n");
-    await emailSender.send({
-      to: b.customer.email,
-      subject: t.subject(d),
-      text,
-      html: toHtml(text),
-    });
-    // The confirmation already carries a final time: no separate time email.
-    if (b.assignedStartMinutes !== null)
-      await prisma.booking.update({
-        where: { id: b.id },
-        data: { timeNotifiedAt: new Date() },
-      });
+    await sendBookingDetails(bookingId, false);
   } catch (err) {
     console.error(`Confirmation email failed for booking ${bookingId}:`, err);
     await prisma.booking.update({
@@ -195,6 +139,84 @@ export async function sendBookingConfirmation(bookingId: string) {
       data: { confirmationSentAt: null },
     });
   }
+}
+
+/** Email after the customer (or office) moved a booking to another day. */
+export function sendBookingChangedSoon(bookingId: string) {
+  void sendBookingDetails(bookingId, true).catch((err) =>
+    console.error(`Change email failed for booking ${bookingId}:`, err),
+  );
+}
+
+/** The booking's day, time, crane, boat and price: new or moved booking. */
+async function sendBookingDetails(bookingId: string, changed: boolean) {
+  const b = await prisma.booking.findUniqueOrThrow({
+    where: { id: bookingId },
+    include: {
+      customer: true,
+      boat: true,
+      block: { include: { crane: true } },
+    },
+  });
+  if (!b.customer.email || b.customer.deletedAt) return; // office tells phone customers
+  const settings = await loadSettings(prisma);
+  const lang = b.customer.preferredLanguage;
+  const t = confirmTexts[lang];
+  const dateKey = toDateKey(b.block.date);
+  const d = formatDateLong(dateKey, lang);
+  const deadline = changeDeadline(
+    { date: dateKey, startMinutes: b.block.startMinutes },
+    settings.changeDeadlineHours,
+    settings.timeZone,
+  );
+  const start =
+    b.assignedStartMinutes ??
+    (b.slotOffset !== null
+      ? startMinutesFor(b.block, b.slotOffset)
+      : b.block.startMinutes);
+  const price =
+    b.priceOre === 0
+      ? b.freeLift
+        ? t.freeLift
+        : t.free
+      : b.paymentStatus === "OFFICE"
+        ? t.office(formatKr(b.priceOre, lang))
+        : formatKr(b.priceOre, lang);
+  const lines = t.lines({
+    changed,
+    name: b.customer.fullName ?? "",
+    date: d,
+    period: t.period[b.block.period],
+    time: formatMinutes(start),
+    finalTime: b.assignedStartMinutes !== null,
+    crane: b.block.crane.name,
+    boat: b.boat.name,
+    price,
+    deadline: new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: settings.timeZone,
+    }).format(deadline),
+    deadlineHours: settings.changeDeadlineHours,
+    link: `${config.frontendUrl}/bookings`,
+    phone: settings.contactPhone,
+  });
+  const text = lines.join("\n\n");
+  await emailSender.send({
+    to: b.customer.email,
+    subject: t.subject(d, changed),
+    text,
+    html: toHtml(text),
+  });
+  // The email already carries a final time: no separate time email.
+  if (b.assignedStartMinutes !== null)
+    await prisma.booking.update({
+      where: { id: b.id },
+      data: { timeNotifiedAt: new Date() },
+    });
 }
 
 /** Best effort from request handlers: never fail the booking over an email. */
@@ -210,11 +232,15 @@ const cancelTexts = {
     period: { MORNING: "formiddag", AFTERNOON: "eftermiddag" },
     lines: (a: CancelArgs) => [
       `Hej ${a.name}`,
-      `Havnekontoret har aflyst din kranbooking:`,
+      a.byOffice
+        ? `Havnekontoret har aflyst din kranbooking:`
+        : `Du har aflyst din kranbooking:`,
       `Dag: ${a.date} (${a.period})\nKran: ${a.crane}\nBåd: ${a.boat}`,
       a.refunded
         ? `Du får pengene tilbage på MobilePay. Det kan tage nogle dage, før de er på din konto.`
-        : null,
+        : a.paidNoRefund
+          ? `Betalingen refunderes ikke ved aflysning.`
+          : null,
       `Du kan booke en ny tid her: ${a.link}`,
       a.phone
         ? `Spørgsmål? Ring til havnekontoret på ${a.phone}.`
@@ -227,11 +253,15 @@ const cancelTexts = {
     period: { MORNING: "morning", AFTERNOON: "afternoon" },
     lines: (a: CancelArgs) => [
       `Hi ${a.name}`,
-      `The harbour office has cancelled your crane booking:`,
+      a.byOffice
+        ? `The harbour office has cancelled your crane booking:`
+        : `You have cancelled your crane booking:`,
       `Day: ${a.date} (${a.period})\nCrane: ${a.crane}\nBoat: ${a.boat}`,
       a.refunded
         ? `Your MobilePay payment will be refunded. It can take a few days to reach your account.`
-        : null,
+        : a.paidNoRefund
+          ? `Paid bookings are not refunded when cancelled.`
+          : null,
       `You can book a new time here: ${a.link}`,
       a.phone
         ? `Questions? Call the harbour office on ${a.phone}.`
@@ -242,6 +272,8 @@ const cancelTexts = {
 } as const;
 
 type CancelArgs = {
+  byOffice: boolean;
+  paidNoRefund: boolean;
   name: string;
   date: string;
   period: string;
@@ -252,7 +284,7 @@ type CancelArgs = {
   phone: string | null;
 };
 
-/** Tell the customer the harbour office cancelled their booking. */
+/** Confirm a cancellation to the customer (by them or by the office). */
 export async function sendBookingCancelled(
   bookingId: string,
   refunded: boolean,
@@ -272,6 +304,8 @@ export async function sendBookingCancelled(
   const d = formatDateLong(toDateKey(b.block.date), lang);
   const text = t
     .lines({
+      byOffice: !!b.cancelledById && b.cancelledById !== b.customerId,
+      paidNoRefund: b.paymentStatus === "PAID" && !refunded,
       name: b.customer.fullName ?? "",
       date: d,
       period: t.period[b.block.period],
