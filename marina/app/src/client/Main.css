@@ -53,6 +53,33 @@
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
 
+
+  /* Holbæk Marina palette: calmer than Tailwind's defaults. "blue" is used for
+     notices (formerly yellow), "green" for confirmations. Navy #002256 matches
+     the marina's website. */
+  --color-blue-50: hsl(214 60% 96%);
+  --color-blue-100: hsl(214 58% 91%);
+  --color-blue-200: hsl(214 52% 82%);
+  --color-blue-300: hsl(214 46% 70%);
+  --color-blue-400: hsl(214 42% 57%);
+  --color-blue-500: hsl(214 45% 46%);
+  --color-blue-600: hsl(215 52% 38%);
+  --color-blue-700: hsl(216 60% 31%);
+  --color-blue-800: hsl(216 70% 24%);
+  --color-blue-900: hsl(216 85% 19%);
+  --color-blue-950: hsl(216 100% 13%);
+  --color-green-50: hsl(158 38% 95%);
+  --color-green-100: hsl(158 36% 88%);
+  --color-green-200: hsl(158 33% 78%);
+  --color-green-300: hsl(159 30% 64%);
+  --color-green-400: hsl(160 30% 50%);
+  --color-green-500: hsl(161 38% 40%);
+  --color-green-600: hsl(162 44% 33%);
+  --color-green-700: hsl(163 50% 27%);
+  --color-green-800: hsl(164 55% 21%);
+  --color-green-900: hsl(165 60% 16%);
+  --color-green-950: hsl(166 70% 10%);
+
   --breakpoint-2xsm: 375px;
   --breakpoint-xsm: 425px;
   --breakpoint-3xl: 2000px;
@@ -217,25 +244,25 @@
     --card-foreground: 0 0% 3.9%;
     --card-accent: 0 0% 100%;
     --card-accent-foreground: 0 0% 3.9%;
-    --card-subtle: 31 57% 96%;
+    --card-subtle: 214 50% 96%;
     --card-subtle-foreground: 0 0% 9%;
     --popover: 0 0% 100%;
     --popover-foreground: 0 0% 3.9%;
-    --primary: 210 100% 13%;
+    --primary: 216 100% 17%;
     --primary-foreground: 0 0% 98%;
-    --secondary: 32 100% 37%;
-    --secondary-foreground: 0 0% 9%;
-    --secondary-muted: 32 75% 78%;
+    --secondary: 215 52% 38%;
+    --secondary-foreground: 0 0% 98%;
+    --secondary-muted: 214 52% 82%;
     --secondary-muted-foreground: 0 0% 3.9%;
     --muted: 0 0% 96.1%;
     --muted-foreground: 0 0% 45.1%;
-    --accent: 33 74% 62%;
-    --accent-foreground: 0 0% 98%;
+    --accent: 214 58% 91%;
+    --accent-foreground: 216 100% 17%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
-    --success: 141 71% 48%;
+    --success: 162 44% 33%;
     --success-foreground: 0 0% 98%;
-    --warning: 36 100% 50%;
+    --warning: 215 52% 38%;
     --warning-foreground: 0 0% 98%;
     --border: 0 0% 89.8%;
     --input: 0 0% 89.8%;
@@ -244,9 +271,9 @@
   }
 
   .dark {
-    --background: 210 50% 5%;
+    --background: 216 60% 6%;
     --foreground: 0 0% 98%;
-    --card: 210 50% 5%;
+    --card: 216 60% 6%;
     --card-foreground: 0 0% 98%;
     --card-accent: 31 57% 93%;
     --card-accent-foreground: 0 0% 3.9%;
@@ -260,15 +287,15 @@
     --secondary-foreground: 0 0% 98%;
     --secondary-muted: 210 67% 94%;
     --secondary-muted-foreground: 0 0% 3.9%;
-    --muted: 210 100% 13%;
+    --muted: 216 100% 17%;
     --muted-foreground: 0 0% 63.9%;
-    --accent: 31 57% 93%;
-    --accent-foreground: 210 100% 13%;
+    --accent: 215 45% 28%;
+    --accent-foreground: 0 0% 98%;
     --destructive: 0 62.8% 63%;
     --destructive-foreground: 0 0% 98%;
-    --success: 141 71% 48%;
+    --success: 160 30% 50%;
     --success-foreground: 0 0% 98%;
-    --warning: 36 100% 50%;
+    --warning: 214 42% 57%;
     --warning-foreground: 0 0% 98%;
     --border: 0 0% 14.9%;
     --input: 0 0% 14.9%;

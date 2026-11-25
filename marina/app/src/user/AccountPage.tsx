@@ -10,6 +10,7 @@ import {
   updateProfile,
   useQuery,
 } from "wasp/client/operations";
+import { Link as WaspRouterLink, routes } from "wasp/client/router";
 import { BoatForm } from "../boats/BoatForm";
 import { bigInputClass, Field } from "../client/components/Field";
 import { Button } from "../client/components/ui/button";
@@ -84,13 +85,15 @@ export function AccountPage() {
         )}
       </section>
 
-      <DeleteAccountSection />
+      {profile.selfDelete !== "STAFF" && (
+        <DeleteAccountSection profile={profile} />
+      )}
     </main>
   );
 }
 
 /** The customer removes their own account (login and email gone, history kept). */
-function DeleteAccountSection() {
+function DeleteAccountSection({ profile }: { profile: MyProfile }) {
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -109,7 +112,24 @@ function DeleteAccountSection() {
           {t(errorKey)}
         </p>
       )}
-      {!confirming ? (
+      {profile.selfDelete === "HAS_BOOKINGS" ? (
+        // Explain up front instead of failing after the click.
+        <div className="border-blue-500 bg-blue-50 text-blue-950 rounded-md border-2 p-4 text-lg">
+          <p>
+            {profile.officePhone
+              ? t("account.delete.blockedByBookingsPhone", {
+                  phone: profile.officePhone,
+                })
+              : t("account.delete.blockedByBookings")}
+          </p>
+          <WaspRouterLink
+            to={routes.MyBookingsRoute.to}
+            className="text-primary mt-2 inline-block font-semibold underline"
+          >
+            {t("nav.myBookings")}
+          </WaspRouterLink>
+        </div>
+      ) : !confirming ? (
         <Button
           variant="outline"
           size="lg"
@@ -364,7 +384,7 @@ export function BoatItem({
         {b.registrationNumber && ` · ${b.registrationNumber}`}
       </div>
       {b.needsWidth ? (
-        <p className="mt-2 rounded-md bg-amber-50 p-3 font-medium text-amber-950">
+        <p className="mt-2 rounded-md bg-blue-50 p-3 font-medium text-blue-950">
           {t("account.needsWidth")}
         </p>
       ) : (

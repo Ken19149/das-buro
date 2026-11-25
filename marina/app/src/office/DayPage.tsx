@@ -384,7 +384,7 @@ function BlockCard({
             </>
           )}
           {block.adjusted && (
-            <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 align-middle text-sm font-medium text-amber-900">
+            <span className="ml-2 rounded bg-blue-100 px-2 py-0.5 align-middle text-sm font-medium text-blue-900">
               {t("office.day.adjusted")}
             </span>
           )}
@@ -573,7 +573,7 @@ function BookingRow({
             )}
           </div>
           {b.customerNote && (
-            <p className="mt-2 rounded-md bg-amber-50 p-2 text-base text-amber-950">
+            <p className="mt-2 rounded-md bg-blue-50 p-2 text-base text-blue-950">
               <span className="font-semibold">
                 {t("office.day.customerNote")}:
               </span>{" "}
@@ -605,7 +605,7 @@ function BookingRow({
             </div>
           ) : (
             b.staffNote && (
-              <p className="mt-2 rounded-md bg-sky-50 p-2 text-base text-sky-950">
+              <p className="mt-2 rounded-md bg-blue-50 p-2 text-base text-blue-950">
                 <span className="font-semibold">
                   {t("office.day.staffNote")}:
                 </span>{" "}
@@ -759,7 +759,7 @@ function Tag({
       className={cn(
         "rounded-full px-2.5 py-0.5 font-medium",
         tone === "ok" && "bg-green-100 text-green-900",
-        tone === "warn" && "bg-amber-100 text-amber-900",
+        tone === "warn" && "bg-blue-100 text-blue-900",
         tone === "neutral" && "bg-muted text-foreground",
       )}
     >

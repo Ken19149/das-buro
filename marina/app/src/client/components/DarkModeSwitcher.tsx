@@ -48,7 +48,7 @@ function ModeIcon({ isInLightMode }: { isInLightMode: boolean }) {
       <span
         className={cn(iconStyle, isInLightMode ? "opacity-100" : "opacity-0")}
       >
-        <Sun className="size-4 fill-amber-500 stroke-amber-500" />
+        <Sun className="size-4 fill-blue-500 stroke-blue-500" />
       </span>
       <span
         className={cn(iconStyle, !isInLightMode ? "opacity-100" : "opacity-0")}

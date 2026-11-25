@@ -186,7 +186,7 @@ export function BookPage() {
           <p className="text-lg">{t("common.loading")}</p>
         )}
         {availability.data?.needsWidth && (
-          <div className="mb-4 rounded-md border-2 border-amber-500 bg-amber-50 p-4 text-lg text-amber-950">
+          <div className="mb-4 rounded-md border-2 border-blue-500 bg-blue-50 p-4 text-lg text-blue-950">
             <p className="mb-3 font-medium">{t("booking.needsWidth")}</p>
             <Link to="/account">
               <Button size="lg" className="h-14 text-lg">
@@ -198,7 +198,7 @@ export function BookPage() {
         {availability.data &&
           !availability.data.crane &&
           !availability.data.needsWidth && (
-            <p className="rounded-md bg-amber-50 p-4 text-lg text-amber-950">
+            <p className="rounded-md bg-blue-50 p-4 text-lg text-blue-950">
               {t("booking.noCrane")}
             </p>
           )}
@@ -343,7 +343,7 @@ export function DayRow({
                   "text-base",
                   p.status === "FEW_LEFT" &&
                     bookable &&
-                    "font-semibold text-amber-700",
+                    "font-semibold text-blue-700",
                 )}
               >
                 {t(`booking.status.${p.status}`)}

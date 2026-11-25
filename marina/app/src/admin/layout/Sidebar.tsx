@@ -111,7 +111,7 @@ export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
     <aside
       ref={sidebar}
       className={cn(
-        "bg-muted z-9999 w-72.5 absolute left-0 top-0 flex h-screen flex-col overflow-y-hidden border-r duration-300 ease-linear lg:static lg:translate-x-0",
+        "bg-muted z-9999 w-72.5 absolute left-0 top-0 flex h-dvh flex-col overflow-y-auto border-r duration-300 ease-linear lg:static lg:translate-x-0",
         {
           "translate-x-0": sidebarOpen,
           "-translate-x-full": !sidebarOpen,
@@ -119,9 +119,13 @@ export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
       )}
     >
       {/* <!-- SIDEBAR HEADER --> */}
-      <div className="py-5.5 lg:py-6.5 flex items-center justify-between gap-2 px-6">
-        <Link to={routes.LandingPageRoute.to}>
-          <img src={Logo} alt="Holbæk Marina" width={56} height={56} />
+      <div className="flex items-center justify-between gap-2 px-6 py-4">
+        <Link
+          to={routes.LandingPageRoute.to}
+          className="flex items-center gap-3 text-lg font-semibold"
+        >
+          <img src={Logo} alt="" width={48} height={48} className="size-12" />
+          Holbæk Marina
         </Link>
 
         <button
@@ -129,16 +133,17 @@ export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
           onClick={() => setSidebarOpen(!sidebarOpen)}
           aria-controls="sidebar"
           aria-expanded={sidebarOpen}
-          className="block lg:hidden"
+          aria-label="Close menu"
+          className="block p-2 lg:hidden"
         >
           <X />
         </button>
       </div>
       {/* <!-- SIDEBAR HEADER --> */}
 
-      <div className="no-scrollbar flex flex-col overflow-y-auto duration-300 ease-linear">
+      <div className="flex shrink-0 flex-col">
         {/* <!-- Sidebar Menu --> */}
-        <nav className="mt-5 px-4 py-4 lg:mt-9 lg:px-6">
+        <nav className="px-4 py-2 lg:px-6">
           {/* <!-- Menu Group --> */}
           <div>
             <h3 className="text-muted-foreground mb-4 ml-4 text-sm font-semibold">

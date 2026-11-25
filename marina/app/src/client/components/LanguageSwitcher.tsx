@@ -11,7 +11,7 @@ export function LanguageSwitcher() {
     <div
       role="group"
       aria-label={t("common.language")}
-      className="border-border inline-flex overflow-hidden rounded-md border"
+      className="inline-flex gap-1.5"
     >
       {LANGUAGES.map((lng) => (
         <button
@@ -20,10 +20,10 @@ export function LanguageSwitcher() {
           onClick={() => setLanguage(lng)}
           aria-pressed={i18n.language === lng}
           className={cn(
-            "min-h-10 px-3 text-sm font-semibold transition-colors",
+            "min-h-10 rounded-md border px-3 text-sm font-semibold transition-colors",
             i18n.language === lng
-              ? "bg-primary text-primary-foreground"
-              : "hover:bg-accent",
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-foreground/40 hover:bg-accent hover:text-accent-foreground",
           )}
         >
           {LABELS[lng]}

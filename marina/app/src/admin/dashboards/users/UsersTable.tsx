@@ -122,7 +122,7 @@ export function UsersTable() {
                       </span>
                     )}
                     {u._count.bookings > 0 && (
-                      <span className="font-semibold text-amber-800">
+                      <span className="font-semibold text-blue-800">
                         {t("office.users.noShows")}: {u._count.bookings}
                       </span>
                     )}
@@ -186,7 +186,7 @@ export function UsersTable() {
                 <td
                   className={
                     u._count.bookings > 0
-                      ? "p-4 font-semibold text-amber-800"
+                      ? "p-4 font-semibold text-blue-800"
                       : "p-4"
                   }
                 >

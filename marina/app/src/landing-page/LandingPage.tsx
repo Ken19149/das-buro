@@ -14,7 +14,7 @@ export function LandingPage() {
       <p className="text-muted-foreground text-xl">{t("landing.subtitle")}</p>
 
       {!isLoading && !user && (
-        <div className="flex w-full flex-col gap-4 sm:w-auto sm:flex-row">
+        <div className="grid w-full gap-4 sm:w-auto sm:grid-cols-2">
           <WaspRouterLink to={routes.LoginRoute.to}>
             <Button size="lg" className="h-14 w-full px-10 text-lg">
               {t("landing.logIn")}
@@ -39,23 +39,23 @@ export function LandingPage() {
               {t("landing.welcome", { name: user.fullName })}
             </p>
           )}
-          <WaspRouterLink to={routes.BookRoute.to} className="w-full sm:w-auto">
-            <Button size="lg" className="h-16 w-full px-10 text-xl">
-              {t("landing.bookCrane")}
-            </Button>
-          </WaspRouterLink>
-          <WaspRouterLink
-            to={routes.MyBookingsRoute.to}
-            className="w-full sm:w-auto"
-          >
-            <Button
-              size="lg"
-              variant="outline"
-              className="h-14 w-full px-10 text-lg"
-            >
-              {t("nav.myBookings")}
-            </Button>
-          </WaspRouterLink>
+          {/* Same size on purpose: both are main actions for the customer. */}
+          <div className="flex w-full flex-col gap-4 sm:w-96">
+            <WaspRouterLink to={routes.BookRoute.to} className="w-full">
+              <Button size="lg" className="h-16 w-full px-10 text-xl">
+                {t("landing.bookCrane")}
+              </Button>
+            </WaspRouterLink>
+            <WaspRouterLink to={routes.MyBookingsRoute.to} className="w-full">
+              <Button
+                size="lg"
+                variant="outline"
+                className="border-primary text-primary h-16 w-full border-2 px-10 text-xl"
+              >
+                {t("nav.myBookings")}
+              </Button>
+            </WaspRouterLink>
+          </div>
         </div>
       )}
     </main>

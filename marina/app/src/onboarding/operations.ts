@@ -12,6 +12,8 @@ import type {
   SubmitMembershipClaim,
   UpdateProfile,
 } from "wasp/server/operations";
+import { loadSettings } from "../booking/queue";
+import { fromDateKey, todayKey } from "../booking/time";
 import { audit } from "../server/audit";
 import { requireUser } from "../server/auth";
 import { isAdmin } from "../shared/roles";
@@ -57,6 +59,8 @@ export type MyProfile = {
   } | null;
   pendingClaim: { memberNumber: string } | null;
   officePhone: string | null;
+  /** Can the customer delete the account themselves right now? */
+  selfDelete: "ALLOWED" | "HAS_BOOKINGS" | "STAFF";
 };
 
 /** A boat as shown on the account page (and the admin user page). */
@@ -108,6 +112,21 @@ export const getMyProfile: GetMyProfile<void, MyProfile> = async (
     context.entities.Settings.findUnique({ where: { id: 1 } }),
   ]);
 
+  // Same rule as deleting the account: not while bookings are coming up.
+  // Staff accounts are removed by an admin, not by themselves.
+  let selfDelete: MyProfile["selfDelete"] = "STAFF";
+  if (me.role === "CUSTOMER") {
+    const today = todayKey(new Date(), (await loadSettings(prisma)).timeZone);
+    const upcoming = await prisma.booking.count({
+      where: {
+        customerId: me.id,
+        status: { in: ["HELD", "CONFIRMED"] },
+        block: { date: { gte: fromDateKey(today) } },
+      },
+    });
+    selfDelete = upcoming > 0 ? "HAS_BOOKINGS" : "ALLOWED";
+  }
+
   return {
     fullName: me.fullName,
     email: me.email,
@@ -117,6 +136,7 @@ export const getMyProfile: GetMyProfile<void, MyProfile> = async (
     membership: me.membership,
     pendingClaim: me.membershipClaims[0] ?? null,
     officePhone: settings?.contactPhone ?? null,
+    selfDelete,
   };
 };
 

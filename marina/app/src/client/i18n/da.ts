@@ -186,6 +186,10 @@ export const da: Translations = {
       yes: "Ja, slet min konto",
       hasBookings:
         "Du har kommende bookinger. Aflys dem først, eller ring til havnekontoret.",
+      blockedByBookings:
+        "Du har kommende bookinger, så kontoen kan ikke slettes endnu. Når de er overstået eller aflyst, kan du slette den her. Du kan også ringe til havnekontoret.",
+      blockedByBookingsPhone:
+        "Du har kommende bookinger, så kontoen kan ikke slettes endnu. Når de er overstået eller aflyst, kan du slette den her. Du kan også ringe til havnekontoret: {{phone}}.",
       done: "Din konto er slettet.",
     },
     removeYes: "Ja, fjern",

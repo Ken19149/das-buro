@@ -168,7 +168,7 @@ export function MyBookingsPage() {
                   className={cn(
                     "text-base font-semibold",
                     b.status === "COMPLETED" && "text-green-800",
-                    b.status === "NO_SHOW" && "text-amber-800",
+                    b.status === "NO_SHOW" && "text-blue-800",
                     b.status === "CANCELLED" && "text-destructive",
                   )}
                 >
@@ -240,7 +240,7 @@ function Banners({
         "mb-6 rounded-md border-2 p-4 text-lg font-medium",
         tone === "ok" && "border-green-600 bg-green-50 text-green-900",
         tone === "wait" && "border-input bg-muted",
-        tone === "warn" && "border-amber-500 bg-amber-50 text-amber-900",
+        tone === "warn" && "border-blue-500 bg-blue-50 text-blue-900",
       )}
     >
       {tone === "ok" && "✓ "}
@@ -288,7 +288,7 @@ function BookingCard({
             "rounded-full px-3 py-1 text-base font-semibold",
             b.status === "CONFIRMED"
               ? "bg-green-100 text-green-900"
-              : "bg-amber-100 text-amber-900",
+              : "bg-blue-100 text-blue-900",
           )}
         >
           {t(statusKey)}

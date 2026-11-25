@@ -123,7 +123,7 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
               <dt className="text-muted-foreground">
                 {t("office.users.noShows")}
               </dt>
-              <dd className="font-semibold text-amber-800">{noShows}</dd>
+              <dd className="font-semibold text-blue-800">{noShows}</dd>
             </>
           )}
         </dl>
@@ -296,7 +296,7 @@ function StatusText({ b }: { b: UserBooking }) {
   if (b.status !== "CANCELLED")
     return (
       <span
-        className={cn(b.status === "NO_SHOW" && "font-semibold text-amber-800")}
+        className={cn(b.status === "NO_SHOW" && "font-semibold text-blue-800")}
       >
         {t(`office.status.${b.status}`)}
       </span>
@@ -337,7 +337,7 @@ function PriceText({ b }: { b: UserBooking }) {
         </div>
       )}
       {b.noShowFeeOre !== null && b.status === "NO_SHOW" && (
-        <div className="text-sm text-amber-800">
+        <div className="text-sm text-blue-800">
           {t("office.day.noShowFee", {
             amount: formatKroner(b.noShowFeeOre, lang),
           })}
@@ -390,7 +390,7 @@ function UpcomingBooking({ b }: { b: UserBooking }) {
             "rounded-full px-3 py-1 text-base font-semibold",
             b.status === "CONFIRMED"
               ? "bg-green-100 text-green-900"
-              : "bg-amber-100 text-amber-900",
+              : "bg-blue-100 text-blue-900",
           )}
         >
           {t(`office.status.${b.status}`)}
@@ -635,7 +635,7 @@ function DetailsForm({ u }: { u: UserDetail }) {
         {field("email", t("office.userPage.email"), "email")}
         {f.email.trim().toLowerCase() !== (u.email ?? "") &&
           f.email.trim() !== "" && (
-            <p className="rounded-md bg-amber-50 p-3 text-base text-amber-950">
+            <p className="rounded-md bg-blue-50 p-3 text-base text-blue-950">
               {u.hasLogin
                 ? t("office.userPage.emailChangeNote")
                 : t("office.userPage.emailInviteNote")}

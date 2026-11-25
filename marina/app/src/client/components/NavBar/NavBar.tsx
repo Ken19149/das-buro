@@ -56,10 +56,9 @@ export function NavBar({
       >
         <div
           className={cn("text-foreground transition-all duration-300", {
-            "mx-4 rounded-full border border-white/15 bg-[hsl(210_100%_13%)]/95 pr-2 shadow-lg backdrop-blur-lg md:mx-20 lg:pr-0":
+            "mx-4 rounded-full border border-white/15 bg-[#002256]/95 pr-2 shadow-lg backdrop-blur-lg md:mx-20 lg:pr-0":
               isScrolled,
-            "mx-0 border-b border-white/10 bg-[hsl(210_100%_13%)] shadow-md":
-              !isScrolled,
+            "mx-0 border-b border-white/10 bg-[#002256] shadow-md": !isScrolled,
           })}
         >
           <nav
@@ -178,7 +177,10 @@ function NavBarMobileMenu({
             />
           </button>
         </SheetTrigger>
-        <SheetContent side="right" className="w-[300px] sm:w-[400px]">
+        <SheetContent
+          side="right"
+          className="w-[300px] overflow-y-auto sm:w-[400px]"
+        >
           <SheetHeader>
             <SheetTitle className="flex items-center">
               <WaspRouterLink to={routes.LandingPageRoute.to}>

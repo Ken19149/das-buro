@@ -68,7 +68,7 @@ function ClaimCard({ claim: c }: { claim: ClaimRow }) {
             {t("office.members.claimed", { n: c.memberNumber })}
           </div>
           {c.message && (
-            <p className="mt-2 rounded-md bg-amber-50 p-2 text-base text-amber-950">
+            <p className="mt-2 rounded-md bg-blue-50 p-2 text-base text-blue-950">
               <span className="font-semibold">
                 {t("office.members.message")}:
               </span>{" "}
@@ -85,7 +85,7 @@ function ClaimCard({ claim: c }: { claim: ClaimRow }) {
               <div className="text-lg font-semibold">
                 {c.record.fullName}
                 {c.record.status === "INACTIVE" && (
-                  <span className="text-amber-800">
+                  <span className="text-blue-800">
                     {" "}
                     ({t("office.members.inactive")})
                   </span>
@@ -101,7 +101,7 @@ function ClaimCard({ claim: c }: { claim: ClaimRow }) {
               )}
             </>
           ) : (
-            <div className="text-base text-amber-900">
+            <div className="text-base text-blue-900">
               {t("office.members.noRecordCreate")}
             </div>
           )}

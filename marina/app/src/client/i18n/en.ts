@@ -182,6 +182,10 @@ export const en = {
       yes: "Yes, delete my account",
       hasBookings:
         "You have upcoming bookings. Cancel them first, or call the harbour office.",
+      blockedByBookings:
+        "You have upcoming bookings, so the account can't be deleted yet. Once they are over or cancelled, you can delete it here. You can also call the harbour office.",
+      blockedByBookingsPhone:
+        "You have upcoming bookings, so the account can't be deleted yet. Once they are over or cancelled, you can delete it here. You can also call the harbour office: {{phone}}.",
       done: "Your account has been deleted.",
     },
     removeYes: "Yes, remove",
