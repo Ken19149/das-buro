@@ -356,7 +356,7 @@ export const da: Translations = {
       addNote: "Tilføj note",
       cancelTitle: "Aflys denne booking?",
       cancelText:
-        "Kunden får ikke automatisk besked, så ring venligst til dem. Online-betalinger refunderes automatisk.",
+        "Kunden får en e-mail om aflysningen. Online-betalinger refunderes automatisk. Kunder uden e-mail skal have et opkald.",
       cancelYes: "Ja, aflys",
       cancelNo: "Nej",
       noShows: "{{count}} tidligere udeblivelse(r)",

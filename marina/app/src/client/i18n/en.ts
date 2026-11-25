@@ -355,7 +355,7 @@ export const en = {
       addNote: "Add note",
       cancelTitle: "Cancel this booking?",
       cancelText:
-        "The customer is not told automatically, so please call them. Online payments are refunded automatically.",
+        "The customer gets an email about the cancellation. Online payments are refunded automatically. Call customers who have no email.",
       cancelYes: "Yes, cancel",
       cancelNo: "No",
       noShows: "{{count}} earlier no-show(s)",
