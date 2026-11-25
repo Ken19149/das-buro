@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { authErrorKey, passwordErrorKey } from "./authErrors";
 import { useTranslation } from "react-i18next";
 import { signup } from "wasp/client/auth";
 import { Link as WaspRouterLink, routes } from "wasp/client/router";
@@ -26,17 +27,20 @@ export function SignupPage() {
     const next: typeof errors = {};
     if (!z.email().safeParse(email.trim()).success)
       next.email = "auth.signup.invalidEmail";
-    if (password.length < 8) next.password = "auth.signup.shortPassword";
+    next.password = passwordErrorKey(password) ?? undefined;
     setErrors(next);
     if (next.email || next.password) return;
     setBusy(true);
     try {
       // Role etc. are computed on the server (userSignupFields.ts) from the
       // email, never taken from the request; the client only sends these two.
-      await signup({ email: email.trim(), password } as Parameters<typeof signup>[0]);
+      await signup({ email: email.trim(), password } as Parameters<
+        typeof signup
+      >[0]);
       setSentTo(email.trim());
-    } catch {
-      setErrors({ general: "common.somethingWentWrong" });
+    } catch (err) {
+      const { field, key } = authErrorKey(err);
+      setErrors({ [field]: key });
     } finally {
       setBusy(false);
     }

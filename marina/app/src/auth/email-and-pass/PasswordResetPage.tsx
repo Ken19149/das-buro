@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { authErrorKey, passwordErrorKey } from "../authErrors";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { resetPassword } from "wasp/client/auth";
@@ -20,15 +21,18 @@ export function PasswordResetPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 8) return setErrorKey("auth.signup.shortPassword");
+    const pwError = passwordErrorKey(password);
+    if (pwError) return setErrorKey(pwError);
     if (password !== repeat) return setErrorKey("auth.reset.mismatch");
     setBusy(true);
     setErrorKey(null);
     try {
       await resetPassword({ token, password });
       setDone(true);
-    } catch {
-      setErrorKey("auth.reset.badLink");
+    } catch (err) {
+      // A password problem is reported as such; anything else is the link.
+      const { field, key } = authErrorKey(err);
+      setErrorKey(field === "password" ? key : "auth.reset.badLink");
     } finally {
       setBusy(false);
     }

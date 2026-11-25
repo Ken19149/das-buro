@@ -12,6 +12,7 @@ import { fromDateKey, toDateKey, todayKey } from "../booking/time";
 import { audit } from "../server/audit";
 import { LOG_CATEGORIES } from "../shared/log";
 import { requireAdmin, requireUser } from "../server/auth";
+import { sendAccountDeletedSoon, type DeletedAccount } from "../server/logins";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 
 // ---------------------------------------------------------------------------
@@ -36,7 +37,8 @@ export const removeUser: RemoveUser<{ userId: string }, void> = async (
   );
   if (userId === admin.id)
     throw new HttpError(400, "You cannot remove yourself");
-  await deactivateUser(userId, admin.id);
+  const removed = await deactivateUser(userId, admin.id);
+  if (removed) sendAccountDeletedSoon(removed);
 };
 
 /**
@@ -50,14 +52,19 @@ export const deleteMyAccount: DeleteMyAccount<void, void> = async (
   const user = requireUser(context.user);
   if (user.role !== "CUSTOMER")
     throw new HttpError(400, "Staff accounts are removed by an admin");
-  await deactivateUser(user.id, user.id);
+  const removed = await deactivateUser(user.id, user.id);
+  if (removed) sendAccountDeletedSoon(removed);
 };
 
-async function deactivateUser(userId: string, actorId: string) {
+/** Returns where to send the "account deleted" email (null: no email). */
+async function deactivateUser(
+  userId: string,
+  actorId: string,
+): Promise<DeletedAccount | null> {
   const settings = await loadSettings(prisma);
   const today = todayKey(new Date(), settings.timeZone);
 
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user || user.deletedAt) throw new HttpError(404, "User not found");
     const upcoming = await tx.booking.count({
@@ -107,6 +114,14 @@ async function deactivateUser(userId: string, actorId: string) {
         byCustomer: actorId === userId,
       },
     });
+    return user.email
+      ? {
+          email: user.email,
+          name: user.fullName,
+          language: user.preferredLanguage,
+          byCustomer: actorId === userId,
+        }
+      : null;
   });
 }
 

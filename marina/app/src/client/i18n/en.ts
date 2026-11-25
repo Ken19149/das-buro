@@ -40,7 +40,7 @@ export const en = {
       title: "Create a new account",
       intro:
         "For you who are booking for the first time. You only need to do this once.",
-      passwordHint: "At least 8 characters.",
+      passwordHint: "At least 8 characters, including at least one number.",
       submit: "Create account",
       haveAccount: "Already have an account?",
       toLogin: "Go to log in",
@@ -49,6 +49,9 @@ export const en = {
       spam: "Can't find it? Look in your spam folder.",
       invalidEmail: "Please enter a valid email address.",
       shortPassword: "The password must be at least 8 characters.",
+      passwordNeedsNumber: "The password must contain at least one number.",
+      emailInUse:
+        "An account with this email already exists. Log in, or press \"Forgot your password?\".",
     },
     forgot: {
       title: "Forgot password",
@@ -176,7 +179,7 @@ export const en = {
     delete: {
       title: "Delete my account",
       intro:
-        "Your login and email are deleted. Bookings you have had are kept for the harbour's records.",
+        "Your login and email are deleted. Bookings you have had are kept for the harbour's records. You get a confirmation by email.",
       button: "Delete my account",
       confirm: "Are you sure? You can't log in again with this account.",
       yes: "Yes, delete my account",

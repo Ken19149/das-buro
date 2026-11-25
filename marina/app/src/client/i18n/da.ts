@@ -41,7 +41,7 @@ export const da: Translations = {
     signup: {
       title: "Opret ny konto",
       intro: "Til dig, der booker for første gang. Det skal kun gøres én gang.",
-      passwordHint: "Mindst 8 tegn.",
+      passwordHint: "Mindst 8 tegn, heraf mindst ét tal.",
       submit: "Opret konto",
       haveAccount: "Har du allerede en konto?",
       toLogin: "Gå til log ind",
@@ -50,6 +50,9 @@ export const da: Translations = {
       spam: "Kan du ikke finde den? Kig i din spam-mappe.",
       invalidEmail: "Skriv venligst en gyldig e-mailadresse.",
       shortPassword: "Adgangskoden skal være mindst 8 tegn.",
+      passwordNeedsNumber: "Adgangskoden skal indeholde mindst ét tal.",
+      emailInUse:
+        "Der findes allerede en konto med denne e-mail. Log ind, eller tryk \"Glemt din adgangskode?\".",
     },
     forgot: {
       title: "Glemt adgangskode",
@@ -180,7 +183,7 @@ export const da: Translations = {
     delete: {
       title: "Slet min konto",
       intro:
-        "Dit login og din e-mail slettes. Bookinger, du har haft, gemmes i havnens regnskab.",
+        "Dit login og din e-mail slettes. Bookinger, du har haft, gemmes i havnens regnskab. Du får en bekræftelse på e-mail.",
       button: "Slet min konto",
       confirm: "Er du sikker? Du kan ikke logge ind med denne konto igen.",
       yes: "Ja, slet min konto",
