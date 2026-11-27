@@ -220,6 +220,7 @@ export const da: Translations = {
       view: "Visning",
       list: "De næste dage",
       month: "Kalender",
+      noneThisMonth: "Ingen ledige tider i denne måned.",
       prevMonth: "Forrige måned",
       nextMonth: "Næste måned",
       legend:

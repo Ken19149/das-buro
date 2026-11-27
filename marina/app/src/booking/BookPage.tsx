@@ -224,7 +224,7 @@ export function BookPage() {
           <div
             role="radiogroup"
             aria-label={t("booking.calendar.view")}
-            className="mb-6 grid grid-cols-2 gap-3"
+            className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3"
           >
             <ChoiceButton
               selected={view === "list"}

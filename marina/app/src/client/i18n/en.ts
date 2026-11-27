@@ -216,6 +216,7 @@ export const en = {
       view: "View",
       list: "The next days",
       month: "Calendar",
+      noneThisMonth: "No free times this month.",
       prevMonth: "Previous month",
       nextMonth: "Next month",
       legend:

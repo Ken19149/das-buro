@@ -79,7 +79,7 @@ export function ChoiceButton({
           : "border-input bg-background hover:border-primary/50",
       )}
     >
-      <span>{children}</span>
+      <span className="min-w-0 break-words">{children}</span>
       <span
         aria-hidden="true"
         className={cn(
