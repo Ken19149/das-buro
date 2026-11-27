@@ -37,6 +37,44 @@ export const da: Translations = {
       toSignup: "Opret en ny konto",
       failed:
         "Forkert e-mail eller adgangskode. Har du lige oprettet en konto? Så klik først på linket i den e-mail, vi har sendt dig.",
+      approval: {
+        title: "Tjek din e-mail",
+        sent: 'Medarbejderkonti skal godkende hvert login. Vi har sendt en e-mail til {{email}}. Åbn den – gerne på din telefon – og tryk "Ja, det er mig".',
+        waiting:
+          "Venter på godkendelse … Denne side logger dig ind af sig selv.",
+        expired: "Linket er udløbet. Log ind igen for at få en ny e-mail.",
+        denied: "Login blev afvist fra e-mailen.",
+        limit:
+          "Der er sendt for mange godkendelses-e-mails. Vent et kvarter, og prøv igen.",
+        emailFailed:
+          "Vi kunne ikke sende godkendelses-e-mailen. Prøv igen om lidt.",
+        reload: "Siden er blevet opdateret. Genindlæs siden, og log ind igen.",
+        cancel: "Annullér",
+      },
+    },
+    loginCheck: {
+      title: "Login på din konto",
+      approvalIntro: "Nogen er ved at logge ind på din medarbejderkonto:",
+      noticeIntro: "Der er blevet logget ind på din konto:",
+      when: "Tidspunkt",
+      device: "Enhed",
+      ip: "IP-adresse",
+      approve: "Ja, det er mig",
+      notMe: "Det var ikke mig",
+      notMeHint:
+        "Så bliver du logget ud alle steder, og du vælger en ny adgangskode.",
+      noticeOk:
+        "Var det dig, behøver du ikke gøre noget. Du kan bare lukke siden.",
+      approved:
+        "✓ Godkendt. Gå tilbage til vinduet, hvor du loggede ind: det logger ind af sig selv.",
+      reported:
+        "Du er logget ud alle steder. Vælg nu en ny adgangskode, så ingen andre kan logge ind.",
+      choosePassword: "Vælg ny adgangskode",
+      expired:
+        'Linket er udløbet. Er du i tvivl, så skift din adgangskode under "Glemt din adgangskode?".',
+      notFound:
+        'Linket virker ikke. Kopiér hele linket fra e-mailen, eller skift din adgangskode under "Glemt din adgangskode?".',
+      toForgot: "Glemt din adgangskode?",
     },
     signup: {
       title: "Opret ny konto",

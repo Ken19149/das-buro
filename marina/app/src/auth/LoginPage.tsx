@@ -1,12 +1,34 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 import { login } from "wasp/client/auth";
+import { checkLoginApproval } from "wasp/client/operations";
 import { Link as WaspRouterLink, routes } from "wasp/client/router";
 import { bigInputClass, Field } from "../client/components/Field";
 import { Button } from "../client/components/ui/button";
 import { AuthPageLayout, PasswordInput } from "./AuthPageLayout";
 import { useRedirectIfLoggedIn } from "./hooks/useRedirectIfLoggedIn";
+
+/** Random secret that ties an emailed staff approval to this browser tab. */
+function newBrowserKey() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const APPROVAL_ERRORS: Record<string, string> = {
+  LOGIN_APPROVAL_LIMIT: "auth.login.approval.limit",
+  LOGIN_APPROVAL_EMAIL_FAILED: "auth.login.approval.emailFailed",
+  LOGIN_APPROVAL_NEEDS_RELOAD: "auth.login.approval.reload",
+  LOGIN_APPROVAL_INVALID: "auth.login.approval.expired",
+};
+
+/** Our error code (e.g. LOGIN_APPROVAL_SENT) from a failed login, if any. */
+function loginErrorCode(err: unknown): string | null {
+  const e = err as { message?: string; data?: unknown };
+  const text = `${e?.message ?? ""} ${JSON.stringify(e?.data ?? null)}`;
+  return text.match(/LOGIN_APPROVAL_[A-Z_]+/)?.[0] ?? null;
+}
 
 export function LoginPage() {
   useRedirectIfLoggedIn();
@@ -27,25 +49,96 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Staff login waiting for the "yes, it's me" click in the email.
+  const [waitingKey, setWaitingKey] = useState<string | null>(null);
+
+  const doLogin = async (browserKey: string) => {
+    // browserKey is extra data for our onBeforeLogin hook (staff approval).
+    await login({ email: email.trim(), password, browserKey } as Parameters<
+      typeof login
+    >[0]);
+    try {
+      sessionStorage.removeItem("accountDeleted");
+    } catch {
+      // Nothing stored.
+    }
+    navigate(routes.LandingPageRoute.to, { replace: true });
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setFailed(false);
+    setError(null);
+    const key = newBrowserKey();
     try {
-      await login({ email: email.trim(), password });
-      try {
-        sessionStorage.removeItem("accountDeleted");
-      } catch {
-        // Nothing stored.
-      }
-      navigate(routes.LandingPageRoute.to, { replace: true });
-    } catch {
-      setFailed(true);
+      await doLogin(key);
+    } catch (err) {
+      const code = loginErrorCode(err);
+      if (code === "LOGIN_APPROVAL_SENT") setWaitingKey(key);
+      else if (code && APPROVAL_ERRORS[code]) setError(APPROVAL_ERRORS[code]);
+      else setFailed(true);
       setBusy(false);
     }
   };
+
+  // Poll until the email link is pressed (possibly on another device).
+  useEffect(() => {
+    if (!waitingKey) return;
+    let stopped = false;
+    const timer = setInterval(async () => {
+      try {
+        const { status } = await checkLoginApproval({ browserKey: waitingKey });
+        if (stopped || status === "PENDING") return;
+        stopped = true;
+        clearInterval(timer);
+        if (status === "APPROVED") {
+          try {
+            await doLogin(waitingKey);
+            return;
+          } catch {
+            // Fall through to "expired, log in again".
+          }
+        }
+        setWaitingKey(null);
+        setError(
+          status === "REPORTED"
+            ? "auth.login.approval.denied"
+            : "auth.login.approval.expired",
+        );
+      } catch {
+        // Network hiccup: try again on the next tick.
+      }
+    }, 3000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingKey]);
+
+  if (waitingKey) {
+    return (
+      <AuthPageLayout variant="verify" title={t("auth.login.approval.title")}>
+        <div role="status" className="flex flex-col gap-6 text-lg">
+          <p>{t("auth.login.approval.sent", { email: email.trim() })}</p>
+          <p className="text-muted-foreground animate-pulse">
+            {t("auth.login.approval.waiting")}
+          </p>
+          <Button
+            variant="outline"
+            size="lg"
+            className="h-14 text-lg"
+            onClick={() => setWaitingKey(null)}
+          >
+            {t("auth.login.approval.cancel")}
+          </Button>
+        </div>
+      </AuthPageLayout>
+    );
+  }
 
   return (
     <AuthPageLayout
@@ -81,9 +174,9 @@ export function LoginPage() {
             autoComplete="current-password"
           />
         </Field>
-        {failed && (
+        {(failed || error) && (
           <p role="alert" className="text-destructive text-lg font-medium">
-            {t("auth.login.failed")}
+            {t(error ?? "auth.login.failed")}
           </p>
         )}
         <Button

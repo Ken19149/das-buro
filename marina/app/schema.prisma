@@ -66,6 +66,31 @@ model User {
   bookingsCancelled Booking[]         @relation("BookingCancelledBy")
   claimsReviewed    MembershipClaim[] @relation("ClaimReviewer")
   auditLogs         AuditLog[]
+  loginEvents       LoginEvent[]
+}
+
+// One row per login (or staff login waiting for approval). Tokens are stored
+// as SHA-256 hashes: the plain values only exist in the email and the browser.
+model LoginEvent {
+  id                String    @id @default(uuid())
+  createdAt         DateTime  @default(now())
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId            String
+  ip                String?
+  userAgent         String?
+
+  // Staff only: the emailed "yes, it's me" link and the key held by the
+  // browser that is waiting to log in.
+  approvalTokenHash String?   @unique
+  browserKeyHash    String?   @unique
+  approvedAt        DateTime?
+  loggedInAt        DateTime?
+
+  // The "this wasn't me" link in the email.
+  notMeTokenHash    String?   @unique
+  reportedAt        DateTime?
+
+  @@index([userId, createdAt])
 }
 
 // -----------------------------------------------------------------------------

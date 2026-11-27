@@ -1,5 +1,7 @@
 import {
+  action,
   page,
+  query,
   route,
   type Auth,
   type EmailAuthConfig,
@@ -16,6 +18,14 @@ import {
   getVerificationEmailContent,
 } from "./email-and-pass/emails" with { type: "ref" };
 import { getEmailUserFields } from "./userSignupFields" with { type: "ref" };
+import { LoginCheckPage } from "./LoginCheckPage" with { type: "ref" };
+import {
+  answerLoginCheck,
+  checkLoginApproval,
+  getLoginCheck,
+  onAfterLogin,
+  onBeforeLogin,
+} from "./loginSecurity" with { type: "ref" };
 
 const emailAuthMethod: EmailAuthConfig = {
   fromField: {
@@ -42,6 +52,9 @@ export const authConfig: Auth = {
   },
   onAuthFailedRedirectTo: "/login",
   onAuthSucceededRedirectTo: "/",
+  // Staff confirm each login by email; everyone gets a "new login" email.
+  onBeforeLogin,
+  onAfterLogin,
 };
 
 export const authSpec: Spec = [
@@ -58,4 +71,9 @@ export const authSpec: Spec = [
     "/email-verification",
     page(EmailVerificationPage),
   ),
+  // Opened from the login emails: approve a staff login / "this wasn't me".
+  route("LoginCheckRoute", "/login-check", page(LoginCheckPage)),
+  query(getLoginCheck, { entities: ["LoginEvent"], auth: false }),
+  action(answerLoginCheck, { entities: ["LoginEvent"], auth: false }),
+  action(checkLoginApproval, { entities: ["LoginEvent"], auth: false }),
 ];

@@ -133,7 +133,7 @@ export function sendLoginInviteSoon(userId: string) {
 }
 
 /** Plain text (paragraphs split by blank lines) → simple email HTML. */
-function textToHtml(text: string) {
+export function textToHtml(text: string) {
   return text
     .split("\n\n")
     .map(

@@ -35,6 +35,42 @@ export const en = {
       toSignup: "Create a new account",
       failed:
         "Wrong email or password. Have you just created an account? Then first click the link in the email we sent you.",
+      approval: {
+        title: "Check your email",
+        sent: 'Staff accounts must approve every login. We have sent an email to {{email}}. Open it – on your phone is fine – and press "Yes, it\'s me".',
+        waiting: "Waiting for approval … This page will log you in by itself.",
+        expired: "The link has expired. Log in again to get a new email.",
+        denied: "The login was refused from the email.",
+        limit:
+          "Too many approval emails have been sent. Wait 15 minutes and try again.",
+        emailFailed:
+          "We couldn't send the approval email. Please try again shortly.",
+        reload: "The page has been updated. Reload the page and log in again.",
+        cancel: "Cancel",
+      },
+    },
+    loginCheck: {
+      title: "Login to your account",
+      approvalIntro: "Someone is logging in to your staff account:",
+      noticeIntro: "Someone logged in to your account:",
+      when: "Time",
+      device: "Device",
+      ip: "IP address",
+      approve: "Yes, it's me",
+      notMe: "It wasn't me",
+      notMeHint: "You will be logged out everywhere and choose a new password.",
+      noticeOk:
+        "If it was you, you don't need to do anything. You can just close this page.",
+      approved:
+        "✓ Approved. Go back to the window where you logged in: it will log in by itself.",
+      reported:
+        "You have been logged out everywhere. Now choose a new password so nobody else can log in.",
+      choosePassword: "Choose a new password",
+      expired:
+        'The link has expired. If in doubt, change your password under "Forgot your password?".',
+      notFound:
+        'The link doesn\'t work. Copy the whole link from the email, or change your password under "Forgot your password?".',
+      toForgot: "Forgot your password?",
     },
     signup: {
       title: "Create a new account",
