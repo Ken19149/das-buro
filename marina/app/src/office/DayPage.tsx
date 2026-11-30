@@ -546,6 +546,13 @@ function BookingRow({
                 ? t("office.day.member")
                 : t("office.day.guest")}
             </Tag>
+            {b.customer.unpaidFeeYear && (
+              <Tag tone="warn">
+                {t("office.day.feeUnpaid", {
+                  year: b.customer.unpaidFeeYear,
+                })}
+              </Tag>
+            )}
             <Tag
               tone={
                 b.paymentStatus === "PENDING" || b.paymentStatus === "OFFICE"

@@ -8,6 +8,7 @@ import {
   cancelBooking,
   createBoat,
   getUserDetail,
+  resetTwoFactor,
   updateUserRole,
   useQuery,
 } from "wasp/client/operations";
@@ -141,6 +142,8 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
 
       {!u.deletedAt && <DetailsForm u={u} />}
 
+      {!u.deletedAt && u.totpEnabled && <ResetTwoFactor userId={u.id} />}
+
       {!u.deletedAt && u.role === "CUSTOMER" && (
         <section>
           <h2 className="mb-3 text-2xl font-semibold">
@@ -151,6 +154,7 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
             memberNumber={u.membership?.memberNumber ?? null}
             portFee={u.membership?.portFee ?? "FULL"}
             inactive={u.membership?.status === "INACTIVE"}
+            paidYear={u.membership?.paidYear ?? null}
           />
         </section>
       )}
@@ -727,5 +731,55 @@ function InviteButton({ userId }: { userId: string }) {
         </span>
       )}
     </span>
+  );
+}
+
+/** Staff member lost their phone and recovery codes: back to email approval. */
+function ResetTwoFactor({ userId }: { userId: string }) {
+  const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="max-w-2xl">
+      <h2 className="mb-3 text-2xl font-semibold">
+        {t("account.twoFactor.title")}
+      </h2>
+      <p className="mb-3 text-lg">{t("office.userPage.totpOn")}</p>
+      {confirming ? (
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="outline"
+            className="border-destructive text-destructive h-12 border-2 text-base"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await resetTwoFactor({ userId });
+              } finally {
+                setBusy(false);
+                setConfirming(false);
+              }
+            }}
+          >
+            {t("office.userPage.totpResetConfirm")}
+          </Button>
+          <Button
+            variant="ghost"
+            className="h-12 text-base"
+            onClick={() => setConfirming(false)}
+          >
+            {t("common.cancel")}
+          </Button>
+        </div>
+      ) : (
+        <Button
+          variant="outline"
+          className="h-12 text-base"
+          onClick={() => setConfirming(true)}
+        >
+          {t("office.userPage.totpReset")}
+        </Button>
+      )}
+    </section>
   );
 }

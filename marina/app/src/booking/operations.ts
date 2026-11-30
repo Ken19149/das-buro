@@ -22,6 +22,7 @@ import {
   changeDeadline,
   freeLiftsPerYear,
   isMemberOn,
+  unpaidFeeYear,
   nextOffset,
   PERIODS,
   quote,
@@ -147,6 +148,8 @@ export type AvailabilityResult = {
   needsWidth: boolean;
   /** Free lifts left per calendar year shown, for residents. */
   freeLifts: Array<{ year: number; allowance: number; left: number }> | null;
+  /** Member whose yearly fee isn't registered for this year (past due). */
+  unpaidFeeYear: number | null;
   today: DateKey;
   changeDeadlineHours: number;
   /** Last day customers can book (Settings.bookingHorizonDays from today). */
@@ -174,6 +177,7 @@ export const getAvailability: GetAvailability<
       crane: null,
       needsWidth: needsWidth(boat, cranes),
       freeLifts: null,
+      unpaidFeeYear: null,
       today,
       changeDeadlineHours: settings.changeDeadlineHours,
       horizonEnd: addDays(today, settings.bookingHorizonDays),
@@ -269,6 +273,10 @@ export const getAvailability: GetAvailability<
               left: Math.max(0, allowance - (used.get(year) ?? 0)),
             };
           })
+        : null,
+    unpaidFeeYear:
+      membership?.status === "ACTIVE"
+        ? unpaidFeeYear(from, membership) ?? unpaidFeeYear(to, membership)
         : null,
     today,
     changeDeadlineHours: settings.changeDeadlineHours,

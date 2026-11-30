@@ -4,6 +4,7 @@ import type {
   GetCranes,
   SaveCrane,
   SaveWeightOptions,
+  SetMembershipPaidYear,
   SetUserMembership,
 } from "wasp/server/operations";
 import * as z from "zod";
@@ -240,6 +241,8 @@ export const setUserMembership: SetUserMembership<
             status: "ACTIVE",
             portFee,
             source: "MANUAL",
+            // The office adds people who are members now, i.e. have paid.
+            paidYear: new Date().getFullYear(),
             userId,
             linkedAt: new Date(),
           },
@@ -265,5 +268,40 @@ export const setUserMembership: SetUserMembership<
       },
     });
     return { memberNumber };
+  });
+};
+
+const paidYearArgs = z.object({
+  userId: z.string(),
+  /** Last year the fee is paid for; null = nothing registered. */
+  paidYear: z.number().int().min(2000).max(2100).nullable(),
+});
+
+/** Register (or undo) the yearly membership fee payment. */
+export const setMembershipPaidYear: SetMembershipPaidYear<
+  z.infer<typeof paidYearArgs>,
+  void
+> = async (rawArgs, context) => {
+  const admin = requireAdmin(context.user);
+  const { userId, paidYear } = ensureArgsSchemaOrThrowHttpError(
+    paidYearArgs,
+    rawArgs,
+  );
+  await prisma.$transaction(async (tx) => {
+    const m = await tx.membership.findUnique({ where: { userId } });
+    if (!m) throw new HttpError(404, "Membership not found");
+    await tx.membership.update({ where: { id: m.id }, data: { paidYear } });
+    await tx.auditLog.create({
+      data: {
+        actorId: admin.id,
+        action: "membership.paid",
+        entityType: "User",
+        entityId: userId,
+        data: {
+          memberNumber: m.memberNumber,
+          paidYear: { from: m.paidYear, to: paidYear },
+        },
+      },
+    });
   });
 };

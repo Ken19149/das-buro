@@ -4,7 +4,9 @@ import {
   capacitySlots,
   changeDeadline,
   compact,
+  feeDueDate,
   isMemberOn,
+  unpaidFeeYear,
   nextOffset,
   quote,
   scheduledBlock,
@@ -342,5 +344,29 @@ describe("pricing", () => {
       isMemberOn("2027-05-01", { status: "INACTIVE", validUntil: null }),
     ).toBe(false);
     expect(isMemberOn("2027-05-01", null)).toBe(false);
+  });
+
+  it("stops counting an unpaid membership after the yearly due date", () => {
+    const rule = (today: string) => ({ dueMonth: 3, dueDay: 1, today });
+    const m = (paidYear: number | null, today: string) => ({
+      status: "ACTIVE" as const,
+      validUntil: null,
+      paidYear,
+      feeRule: rule(today),
+    });
+    // paid for the year
+    expect(isMemberOn("2027-05-01", m(2027, "2027-04-01"))).toBe(true);
+    // not paid, but the due date hasn't come yet: still member prices
+    expect(isMemberOn("2027-05-01", m(2026, "2027-02-28"))).toBe(true);
+    expect(isMemberOn("2027-05-01", m(2026, "2026-12-01"))).toBe(true);
+    // not paid and past the due date
+    expect(isMemberOn("2027-05-01", m(2026, "2027-03-01"))).toBe(false);
+    expect(isMemberOn("2027-05-01", m(null, "2027-03-02"))).toBe(false);
+    expect(unpaidFeeYear("2027-05-01", m(2026, "2027-03-01"))).toBe(2027);
+    // no check configured
+    expect(
+      isMemberOn("2027-05-01", { ...m(null, "2027-06-01"), feeRule: null }),
+    ).toBe(true);
+    expect(feeDueDate(2027, { dueMonth: 2, dueDay: 29 })).toBe("2027-02-28");
   });
 });

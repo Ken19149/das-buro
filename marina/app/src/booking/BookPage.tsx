@@ -55,7 +55,8 @@ export function BookPage() {
   const [fromDate, setFromDate] = useState<DateKey | null>(null);
   const [selected, setSelected] = useState<Chosen | null>(null);
   // "list" = the next days; "calendar" = month view for booking far ahead.
-  const [view, setView] = useState<"list" | "calendar">("list");
+  // The marina wants the month calendar first (people plan months ahead).
+  const [view, setView] = useState<"list" | "calendar">("calendar");
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
   // Default boat: the one being moved, or the first boat.
@@ -207,6 +208,13 @@ export function BookPage() {
               {t("booking.noCrane")}
             </p>
           )}
+        {availability.data?.unpaidFeeYear && (
+          <p className="mb-3 rounded-md border-2 border-blue-700 bg-blue-50 p-3 text-lg text-blue-950">
+            {t("booking.feeUnpaid", {
+              year: availability.data.unpaidFeeYear,
+            })}
+          </p>
+        )}
         {availability.data?.freeLifts?.map((f) => (
           <p
             key={f.year}
@@ -227,16 +235,16 @@ export function BookPage() {
             className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3"
           >
             <ChoiceButton
-              selected={view === "list"}
-              onClick={() => setView("list")}
-            >
-              {t("booking.calendar.list")}
-            </ChoiceButton>
-            <ChoiceButton
               selected={view === "calendar"}
               onClick={() => setView("calendar")}
             >
               {t("booking.calendar.month")}
+            </ChoiceButton>
+            <ChoiceButton
+              selected={view === "list"}
+              onClick={() => setView("list")}
+            >
+              {t("booking.calendar.list")}
             </ChoiceButton>
           </div>
         )}

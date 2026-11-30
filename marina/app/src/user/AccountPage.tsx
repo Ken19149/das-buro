@@ -21,6 +21,7 @@ import {
   withoutError,
 } from "../onboarding/schemas";
 import { boatTypeText, cradleText } from "../boats/boatText";
+import { TwoFactorSection } from "./TwoFactorSection";
 
 /** /account — the customer's own details, membership and boats (editable). */
 export function AccountPage() {
@@ -85,6 +86,8 @@ export function AccountPage() {
           </Button>
         )}
       </section>
+
+      {profile.selfDelete === "STAFF" && <TwoFactorSection />}
 
       {profile.selfDelete !== "STAFF" && (
         <DeleteAccountSection profile={profile} />

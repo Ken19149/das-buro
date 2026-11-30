@@ -37,6 +37,13 @@ export const da: Translations = {
       toSignup: "Opret en ny konto",
       failed:
         "Forkert e-mail eller adgangskode. Har du lige oprettet en konto? Så klik først på linket i den e-mail, vi har sendt dig.",
+      totp: {
+        title: "Kode fra din app",
+        label: "6-cifret kode",
+        hint: "Åbn din godkendelses-app (fx Google eller Microsoft Authenticator) og skriv koden for Holbæk Marina. Har du mistet telefonen, så skriv en af dine reservekoder.",
+        wrong: "Koden passer ikke. Skriv den nyeste kode fra appen.",
+        limit: "For mange forkerte koder. Vent et kvarter, og prøv igen.",
+      },
       approval: {
         title: "Tjek din e-mail",
         sent: 'Medarbejderkonti skal godkende hvert login. Vi har sendt en e-mail til {{email}}. Åbn den – gerne på din telefon – og tryk "Ja, det er mig".',
@@ -229,6 +236,30 @@ export const da: Translations = {
     editBoat: "Ret",
     removeBoat: "Fjern",
     removeConfirm: "Fjern {{name}} fra dine både?",
+    twoFactor: {
+      title: "Login med app",
+      intro:
+        "Som medarbejder skal du godkende hvert login. Det sker med et link på e-mail, men du kan i stedet bruge en godkendelses-app på din telefon (fx Google eller Microsoft Authenticator). Så skriver du bare en 6-cifret kode fra appen, når du logger ind.",
+      start: "Brug en app i stedet for e-mail",
+      step1:
+        "Installér en godkendelses-app på din telefon, fx Google Authenticator eller Microsoft Authenticator.",
+      step2: "Tryk + i appen og scan koden herunder.",
+      qrAlt: "QR-kode til godkendelses-appen",
+      manual: "Kan du ikke scanne, så skriv denne nøgle i appen:",
+      step3: "Skriv den 6-cifrede kode, som appen nu viser:",
+      codeLabel: "Kode fra appen",
+      confirm: "Slå til",
+      wrongCode: "Koden passer ikke. Skriv den nyeste kode fra appen.",
+      enabled: "Login med app er slået til.",
+      codesIntro:
+        "Skriv disse reservekoder ned, og gem dem et sikkert sted. Mister du telefonen, kan du logge ind med en af dem (hver kode virker én gang). De vises kun nu.",
+      codesSaved: "Jeg har gemt koderne",
+      on_one:
+        "Login med app er slået til. Du har {{count}} reservekode tilbage.",
+      on_other:
+        "Login med app er slået til. Du har {{count}} reservekoder tilbage.",
+      disable: "Slå login med app fra",
+    },
     delete: {
       title: "Slet min konto",
       intro:
@@ -265,6 +296,8 @@ export const da: Translations = {
         "Tryk på en dag med en ramme for at se de ledige tider. En prik betyder, at der er få pladser tilbage. Overstregede dage er fuldt bookede.",
     },
     freeLift: "Gratis (inkluderet løft)",
+    feeUnpaid:
+      "Vi har ikke registreret, at dit medlemskontingent for {{year}} er betalt. Derfor koster løftet det samme som for ikke-medlemmer. Har du betalt, så ring til havnekontoret.",
     freeLiftsLeft:
       "Du har {{count}} af {{allowance}} gratis kranløft tilbage i {{year}}.",
     needsWidth:
@@ -422,6 +455,7 @@ export const da: Translations = {
       notLocked: "Tiderne kan stadig rykke sig indtil fristen",
       approx: "ca.",
       member: "Medlem",
+      feeUnpaid: "Kontingent {{year}} ikke betalt",
       guest: "Gæst",
       done: "Udført",
       noShow: "Mødte ikke op",
@@ -470,7 +504,14 @@ export const da: Translations = {
       confirm: "Book nu",
       payAtOffice: "Pris {{amount}} kr., betales på kontoret.",
       free: "Gratis",
-      done: "Booket: {{when}} for {{name}}.",
+      doneTitle: "Booket",
+      doneTime: "Tid",
+      donePrice: "{{amount}} kr., betales på kontoret",
+      doneEmailed: "Kunden har fået en bekræftelse på e-mail ({{email}}).",
+      doneNoEmail:
+        "Kunden har ingen e-mail, så giv oplysningerne videre i telefonen.",
+      doneMayMove:
+        "Tiden kan rykke lidt tidligere, hvis nogen foran aflyser. Kunden får den præcise tid på e-mail, eller den kan ses i dagsoversigten.",
       bookAnother: "Book en til",
       seeDay: "Se dagen",
       noLogin: "uden login",
@@ -554,6 +595,12 @@ export const da: Translations = {
       noShowFee: "Gebyr for udeblivelse",
       deadline: "Ændring/aflysning indtil (timer før)",
       horizon: "Kunder kan booke (dage frem)",
+      fee: {
+        title: "Medlemskontingent",
+        hint: "Medlemmer betaler kontingent én gang om året. Er det ikke registreret som betalt for året, når fristen er passeret, booker de til prisen for ikke-medlemmer og får ingen gratis løft. Registrér betalinger under Brugere.",
+        check: "Tjek at medlemmer har betalt kontingent",
+        dueBy: "Skal være betalt senest",
+      },
       refundPolicy: "Refusion når en kunde aflyser",
       refund: {
         NONE: "Ingen refusion",
@@ -673,6 +720,10 @@ export const da: Translations = {
       customerNumber: "Kunde-nr.",
       userId: "Bruger-ID",
       created: "Oprettet",
+      totpOn:
+        "Logger ind med kode fra en app. Har medarbejderen mistet telefonen og sine reservekoder, kan du nulstille det. Så godkendes login på e-mail igen.",
+      totpReset: "Nulstil login med app",
+      totpResetConfirm: "Ja, nulstil",
       idHint:
         "Kundenummer og bruger-ID ændrer sig aldrig, heller ikke hvis navn, e-mail eller telefon gør.",
       removed: "Kontoen blev fjernet {{date}}. Historikken nedenfor er gemt.",
@@ -745,6 +796,13 @@ export const da: Translations = {
       memberPlaceholder: "Medlemsnr.",
       setMember: "Gem",
       removeMember: "Fjern",
+      fee: {
+        paid: "Kontingent betalt for {{year}}",
+        unpaid: "Kontingent {{year}} ikke betalt",
+        notYet: "Kontingent {{year}} ikke betalt endnu (frist {{date}})",
+        markPaid: "Registrér betaling for {{year}}",
+        undo: "Fortryd {{year}}",
+      },
       editMember: "Ændr",
       addMember: "Gør til medlem",
       prev: "Forrige",

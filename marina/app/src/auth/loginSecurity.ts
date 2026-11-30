@@ -20,6 +20,7 @@ import type {
   GetLoginCheck,
 } from "wasp/server/operations";
 import { textToHtml } from "../server/logins";
+import { checkLoginCode, usesApp } from "./twoFactor";
 
 /** How long an approval link works. */
 const APPROVAL_MINUTES = 15;
@@ -178,6 +179,12 @@ const APPROVED = Symbol("loginApproved");
 
 export const onBeforeLogin: OnBeforeLoginHook = async ({ user, req }) => {
   if (user.role === "CUSTOMER") return;
+  // Authenticator app set up: its code replaces the approval email. The
+  // "new login" email is still sent (onAfterLogin).
+  if (await usesApp(user.id)) {
+    await checkLoginCode(user.id, req.body?.totpCode);
+    return;
+  }
   // Dev seed accounts (admin@marina.test) can't receive email. Never in production.
   if (config.isDevelopment && user.email?.endsWith(".test")) return;
 

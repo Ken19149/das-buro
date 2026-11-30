@@ -35,6 +35,13 @@ export const en = {
       toSignup: "Create a new account",
       failed:
         "Wrong email or password. Have you just created an account? Then first click the link in the email we sent you.",
+      totp: {
+        title: "Code from your app",
+        label: "6-digit code",
+        hint: "Open your authenticator app (e.g. Google or Microsoft Authenticator) and type the code for Holbæk Marina. If you have lost your phone, type one of your recovery codes.",
+        wrong: "That code is not right. Type the newest code from the app.",
+        limit: "Too many wrong codes. Wait 15 minutes and try again.",
+      },
       approval: {
         title: "Check your email",
         sent: 'Staff accounts must approve every login. We have sent an email to {{email}}. Open it – on your phone is fine – and press "Yes, it\'s me".',
@@ -223,6 +230,30 @@ export const en = {
     editBoat: "Edit",
     removeBoat: "Remove",
     removeConfirm: "Remove {{name}} from your boats?",
+    twoFactor: {
+      title: "Log in with an app",
+      intro:
+        "As staff you must approve every login. By default that's a link by email, but you can use an authenticator app on your phone instead (e.g. Google or Microsoft Authenticator). Then you just type a 6-digit code from the app when you log in.",
+      start: "Use an app instead of email",
+      step1:
+        "Install an authenticator app on your phone, e.g. Google Authenticator or Microsoft Authenticator.",
+      step2: "Press + in the app and scan the code below.",
+      qrAlt: "QR code for the authenticator app",
+      manual: "If you can't scan, type this key into the app:",
+      step3: "Type the 6-digit code the app now shows:",
+      codeLabel: "Code from the app",
+      confirm: "Turn on",
+      wrongCode: "That code is not right. Type the newest code from the app.",
+      enabled: "Logging in with an app is on.",
+      codesIntro:
+        "Write down these recovery codes and keep them somewhere safe. If you lose your phone, you can log in with one of them (each works once). They are only shown now.",
+      codesSaved: "I have saved the codes",
+      on_one:
+        "Logging in with an app is on. You have {{count}} recovery code left.",
+      on_other:
+        "Logging in with an app is on. You have {{count}} recovery codes left.",
+      disable: "Turn off logging in with an app",
+    },
     delete: {
       title: "Delete my account",
       intro:
@@ -259,6 +290,8 @@ export const en = {
         "Tap a day with a border to see the free times. A dot means only a few places are left. Crossed-out days are fully booked.",
     },
     freeLift: "Free (included lift)",
+    feeUnpaid:
+      "We have not registered your membership fee for {{year}} as paid, so the lift costs the same as for non-members. If you have paid, please call the harbour office.",
     freeLiftsLeft:
       "You have {{count}} of {{allowance}} free lifts left in {{year}}.",
     needsWidth:
@@ -419,6 +452,7 @@ export const en = {
       notLocked: "Times can still move until the deadline",
       approx: "approx.",
       member: "Member",
+      feeUnpaid: "Fee {{year}} not paid",
       guest: "Guest",
       done: "Done",
       noShow: "No-show",
@@ -467,7 +501,15 @@ export const en = {
       confirm: "Book now",
       payAtOffice: "Price {{amount}} kr., to be paid at the office.",
       free: "Free",
-      done: "Booked: {{when}} for {{name}}.",
+      doneTitle: "Booked",
+      doneTime: "Time",
+      donePrice: "{{amount}} kr., to be paid at the office",
+      doneEmailed:
+        "The customer has received a confirmation email ({{email}}).",
+      doneNoEmail:
+        "The customer has no email, so pass the details on over the phone.",
+      doneMayMove:
+        "The time can move a little earlier if someone ahead cancels. The customer gets the exact time by email, or see it in the day view.",
       bookAnother: "Book another",
       seeDay: "See the day",
       noLogin: "no login",
@@ -551,6 +593,12 @@ export const en = {
       noShowFee: "Fee for not showing up",
       deadline: "Change/cancel until (hours before)",
       horizon: "Customers can book (days ahead)",
+      fee: {
+        title: "Membership fee",
+        hint: "Members pay a fee once a year. If it isn't registered as paid for the year once the deadline has passed, they book at the non-member price and get no free lifts. Register payments under Users.",
+        check: "Check that members have paid their fee",
+        dueBy: "Must be paid by",
+      },
       refundPolicy: "Refund when a customer cancels",
       refund: {
         NONE: "No refund",
@@ -671,6 +719,10 @@ export const en = {
       customerNumber: "Customer no.",
       userId: "User ID",
       created: "Created",
+      totpOn:
+        "Logs in with a code from an app. If they have lost their phone and recovery codes, you can reset it. Logins are then approved by email again.",
+      totpReset: "Reset app login",
+      totpResetConfirm: "Yes, reset",
       idHint:
         "The customer number and user ID never change, even if name, email or phone do.",
       removed:
@@ -744,6 +796,13 @@ export const en = {
       memberPlaceholder: "Member no.",
       setMember: "Save",
       removeMember: "Remove",
+      fee: {
+        paid: "Fee paid for {{year}}",
+        unpaid: "Fee {{year}} not paid",
+        notYet: "Fee {{year}} not paid yet (due {{date}})",
+        markPaid: "Register payment for {{year}}",
+        undo: "Undo {{year}}",
+      },
       editMember: "Change",
       addMember: "Make member",
       prev: "Previous",

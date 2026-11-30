@@ -56,6 +56,10 @@ model User {
 
   stripeCustomerId  String?   @unique
 
+  // Staff two-step login with an authenticator app. Own table, so the
+  // secret never travels with the user object Wasp sends to the browser.
+  twoFactor         TwoFactor?
+
   membership        Membership?       @relation("MembershipUser")
   membershipClaims  MembershipClaim[] @relation("ClaimUser")
   boats             Boat[]
@@ -67,6 +71,19 @@ model User {
   claimsReviewed    MembershipClaim[] @relation("ClaimReviewer")
   auditLogs         AuditLog[]
   loginEvents       LoginEvent[]
+}
+
+// Authenticator app (TOTP) for a staff member. The secret is encrypted with a
+// key derived from JWT_SECRET; recovery codes are stored as hashes.
+model TwoFactor {
+  userId        String    @id
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedAt     DateTime  @updatedAt
+  secret        String? // set once the first code is confirmed
+  pendingSecret String? // during setup
+  enabledAt     DateTime?
+  lastStep      Int? // last accepted time step: a code works only once
+  recoveryCodes String[]  @default([])
 }
 
 // One row per login (or staff login waiting for approval). Tokens are stored
@@ -134,6 +151,9 @@ model Membership {
   status       MembershipStatus @default(ACTIVE)
   portFee      PortFee          @default(FULL)
   validUntil   DateTime?        @db.Date
+  // Last calendar year the yearly membership fee is registered as paid.
+  // See Settings.membershipFeeCheck.
+  paidYear     Int?
   source       MembershipSource @default(IMPORT)
   importBatch  String? // free-text tag of the import run, e.g. "2027-03 member list"
   notes        String?
@@ -445,6 +465,13 @@ model Settings {
   // A last "over N t" choice is added automatically.
   weightOptionsKg     Int[]        @default([2000, 5000, 8000, 12000, 20000])
   refundPolicy        RefundPolicy @default(NONE)
+
+  // Yearly membership fee: when on, a membership not paid for the booking's
+  // year counts as non-member once that year's due date (default 1 March) has
+  // passed. Before the due date members can still book at member prices.
+  membershipFeeCheck    Boolean    @default(true)
+  membershipFeeDueMonth Int        @default(3)
+  membershipFeeDueDay   Int        @default(1)
 
   // Pricing (see the tariff sheet). Non-resident prices are per crane.
   residentExtraLiftOre Int         @default(60000) // resident's lift beyond the free ones

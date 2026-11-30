@@ -42,6 +42,9 @@ function PricingForm({ data }: { data: PricingData }) {
     deadline: String(data.changeDeadlineHours),
     horizon: String(data.bookingHorizonDays),
     refundPolicy: data.refundPolicy,
+    feeCheck: data.membershipFeeCheck,
+    feeMonth: data.membershipFeeDueMonth,
+    feeDay: data.membershipFeeDueDay,
     phone: data.contactPhone ?? "",
     email: data.contactEmail ?? "",
     address: data.contactAddress ?? "",
@@ -89,6 +92,9 @@ function PricingForm({ data }: { data: PricingData }) {
         ...nums,
         freeLiftsInOffSeason: f.freeOff,
         refundPolicy: f.refundPolicy,
+        membershipFeeCheck: f.feeCheck,
+        membershipFeeDueMonth: f.feeMonth,
+        membershipFeeDueDay: f.feeDay,
         contactPhone: f.phone || null,
         contactEmail: f.email || null,
         contactAddress: f.address || null,
@@ -154,6 +160,50 @@ function PricingForm({ data }: { data: PricingData }) {
           />
           {t("office.prices.freeOff")}
         </label>
+      </Section>
+
+      <Section
+        title={t("office.prices.fee.title")}
+        hint={t("office.prices.fee.hint")}
+      >
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-lg">
+          <input
+            type="checkbox"
+            className="size-6"
+            checked={f.feeCheck}
+            onChange={(e) => set("feeCheck", e.target.checked)}
+          />
+          {t("office.prices.fee.check")}
+        </label>
+        {f.feeCheck && (
+          <div className="flex flex-wrap items-center gap-3 text-lg">
+            <span className="font-medium">{t("office.prices.fee.dueBy")}</span>
+            <select
+              aria-label={t("office.prices.fromDay")}
+              className={cn(inputClass, "min-w-20 pr-9 pl-3")}
+              value={f.feeDay}
+              onChange={(e) => set("feeDay", Number(e.target.value))}
+            >
+              {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>
+                  {n}.
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("office.prices.fromMonth")}
+              className={cn(inputClass, "min-w-20 pr-9 pl-3")}
+              value={f.feeMonth}
+              onChange={(e) => set("feeMonth", Number(e.target.value))}
+            >
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>
+                  {t(`office.prices.months.${n}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </Section>
 
       <Section
