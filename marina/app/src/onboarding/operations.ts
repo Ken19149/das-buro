@@ -14,6 +14,7 @@ import type {
 } from "wasp/server/operations";
 import { loadSettings } from "../booking/queue";
 import { fromDateKey, todayKey } from "../booking/time";
+import { loadFeeState, type FeeState } from "../membership/fee";
 import { audit } from "../server/audit";
 import { requireUser } from "../server/auth";
 import { isAdmin } from "../shared/roles";
@@ -35,6 +36,7 @@ import {
 export type MyBoat = {
   id: string;
   name: string;
+  model: string | null;
   type: "SAILBOAT" | "MOTORBOAT" | "OTHER";
   lengthCm: number;
   widthCm: number | null;
@@ -58,8 +60,9 @@ export type MyProfile = {
   membership: {
     memberNumber: string;
     status: "ACTIVE" | "INACTIVE";
-    portFee: "FULL" | "HALF";
   } | null;
+  /** This year's membership fee; null = not an active member, or no check. */
+  fee: FeeState | null;
   pendingClaim: { memberNumber: string } | null;
   officePhone: string | null;
   /** Can the customer delete the account themselves right now? */
@@ -75,6 +78,7 @@ export function toMyBoat(
   return {
     id: b.id,
     name: b.name,
+    model: b.model,
     type: b.type,
     lengthCm: b.lengthCm,
     widthCm: b.widthCm,
@@ -104,7 +108,7 @@ export const getMyProfile: GetMyProfile<void, MyProfile> = async (
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         },
         membership: {
-          select: { memberNumber: true, status: true, portFee: true },
+          select: { memberNumber: true, status: true, paidYear: true },
         },
         membershipClaims: {
           where: { status: "PENDING" },
@@ -139,7 +143,13 @@ export const getMyProfile: GetMyProfile<void, MyProfile> = async (
     phone: me.phone,
     onboardedAt: me.onboardedAt,
     boats: me.boats.map((b) => toMyBoat(b, cranes)),
-    membership: me.membership,
+    membership: me.membership && {
+      memberNumber: me.membership.memberNumber,
+      status: me.membership.status,
+    },
+    fee: settings
+      ? await loadFeeState(prisma, me.id, me.membership, settings)
+      : null,
     pendingClaim: me.membershipClaims[0] ?? null,
     officePhone: settings?.contactPhone ?? null,
     selfDelete,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   needsWidth,
   pickCrane,
+  weightOptionFor,
   weightOptions,
   type CraneLimits,
 } from "./cranes";
@@ -82,17 +83,23 @@ describe("pickCrane", () => {
 });
 
 describe("weightOptions", () => {
-  it("adds an open-ended last choice and sorts the limits", () => {
-    expect(weightOptions([5000, 2000])).toEqual([
-      { maxKg: 2000, fromKg: 0, over: false },
-      { maxKg: 5000, fromKg: 2000, over: false },
-      { maxKg: 5001, fromKg: 5000, over: true },
+  it("sorts the limits and has no choice above the last one", () => {
+    expect(weightOptions([6000, 3000])).toEqual([
+      { maxKg: 3000, fromKg: 0 },
+      { maxKg: 6000, fromKg: 3000 },
     ]);
   });
 
   it("ignores duplicates and nonsense", () => {
     expect(weightOptions([2000, 2000, 0, -5]).map((o) => o.maxKg)).toEqual([
-      2000, 2001,
+      2000,
     ]);
+  });
+
+  it("finds the choice for boats saved with other weights", () => {
+    const opts = weightOptions([3000, 6000, 8000]);
+    expect(weightOptionFor(2500, opts)?.maxKg).toBe(3000);
+    expect(weightOptionFor(6000, opts)?.maxKg).toBe(6000);
+    expect(weightOptionFor(9000, opts)).toBeNull();
   });
 });

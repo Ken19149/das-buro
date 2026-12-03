@@ -59,7 +59,6 @@ type UserRow = Pick<
   membership: {
     memberNumber: string;
     status: string;
-    portFee: "FULL" | "HALF";
     paidYear: number | null;
   } | null;
   _count: { boats: number; bookings: number };
@@ -124,7 +123,6 @@ export const getPaginatedUsers: GetPaginatedUsers<
           select: {
             memberNumber: true,
             status: true,
-            portFee: true,
             paidYear: true,
           },
         },

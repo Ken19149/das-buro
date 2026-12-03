@@ -1,4 +1,3 @@
-import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getPriceInfo, useQuery } from "wasp/client/operations";
@@ -11,37 +10,29 @@ import {
   parseMetresToCm,
   type BoatInput,
 } from "../onboarding/schemas";
-import {
-  formatTonnes,
-  weightOptions,
-  type WeightOption,
-} from "../shared/cranes";
+import { formatTonnes, weightOptionFor, weightOptions } from "../shared/cranes";
+import { weightOptionLabel } from "./boatText";
 
 const BOAT_TYPES = ["SAILBOAT", "MOTORBOAT", "OTHER"] as const;
 const CRADLES = ["STANDARD", "PRIVATE"] as const;
 
-/** A saved boat as the form gets it (older boats may lack width/cradle). */
+/** A saved boat as the form gets it (older boats may lack some answers). */
 export type BoatFormInitial = Omit<
   BoatInput,
-  "widthCm" | "cradle" | "typeOther" | "landPlotNumber" | "registrationNumber"
+  | "model"
+  | "widthCm"
+  | "cradle"
+  | "typeOther"
+  | "landPlotNumber"
+  | "registrationNumber"
 > & {
+  model: string | null;
   widthCm: number | null;
   cradle: BoatInput["cradle"] | null;
   typeOther: string | null;
   landPlotNumber: string | null;
   registrationNumber?: string | null;
 };
-
-export function weightOptionLabel(o: WeightOption, t: TFunction, lang: string) {
-  if (o.over)
-    return t("boatForm.weightOver", { t: formatTonnes(o.fromKg, lang) });
-  if (o.fromKg === 0)
-    return t("boatForm.weightUnder", { t: formatTonnes(o.maxKg, lang) });
-  return t("boatForm.weightBetween", {
-    from: formatTonnes(o.fromKg, lang),
-    to: formatTonnes(o.maxKg, lang),
-  });
-}
 
 export function BoatForm({
   submitLabel,
@@ -54,13 +45,15 @@ export function BoatForm({
   initial?: BoatFormInitial;
 }) {
   const { t, i18n } = useTranslation();
-  // The office sets the weight choices (Kraner page); the defaults until loaded.
+  // The office sets the weight choices (Kraner page).
   const { data: priceInfo } = useQuery(getPriceInfo);
-  const ranges = weightOptions(
-    priceInfo?.weightOptionsKg ?? [2000, 5000, 8000, 12000, 20000],
-  );
-  const initialRange = initial?.weightIsEstimate ? initial.weightKg : null;
+  const ranges = weightOptions(priceInfo?.weightOptionsKg ?? []);
+  // The choice the saved weight falls in (boats from before may have another).
+  const savedRange = initial
+    ? weightOptionFor(initial.weightKg, ranges)?.maxKg ?? null
+    : null;
   const [name, setName] = useState(initial?.name ?? "");
+  const [model, setModel] = useState(initial?.model ?? "");
   const [type, setType] = useState<BoatInput["type"]>(
     initial?.type ?? "SAILBOAT",
   );
@@ -78,14 +71,9 @@ export function BoatForm({
         )
       : "",
   );
-  // Upper limit in kg of the chosen weight choice.
-  const [weightRange, setWeightRange] = useState<number | null>(initialRange);
-  const [knowsExactWeight, setKnowsExactWeight] = useState(
-    !!initial && !initialRange,
-  );
-  const [exactWeight, setExactWeight] = useState(
-    initial && !initialRange ? String(initial.weightKg) : "",
-  );
+  // Upper limit in kg of the chosen weight choice; null = not touched.
+  const [pickedRange, setPickedRange] = useState<number | null>(null);
+  const weightRange = pickedRange ?? savedRange;
   const [typeOther, setTypeOther] = useState(initial?.typeOther ?? "");
   const [cradle, setCradle] = useState<BoatInput["cradle"] | null>(
     initial?.cradle ?? null,
@@ -102,17 +90,23 @@ export function BoatForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const weightKg = knowsExactWeight
-      ? Number(exactWeight.replace(/\D/g, "")) || NaN
-      : ranges.find((r) => r.maxKg === weightRange)?.maxKg ?? NaN;
+    // Same choice as before: keep the saved weight, so editing something else
+    // never moves the boat to another crane.
+    const keepWeight = initial && weightRange === savedRange;
 
     const parsed = boatInputSchema.safeParse({
       name,
+      model,
       type,
       lengthCm: parseMetresToCm(length),
       widthCm: parseMetresToCm(width),
-      weightKg,
-      weightIsEstimate: !knowsExactWeight,
+      weightKg:
+        weightRange === null
+          ? NaN
+          : keepWeight
+            ? initial.weightKg
+            : weightRange,
+      weightIsEstimate: keepWeight ? initial.weightIsEstimate : true,
       registrationNumber: registrationNumber || undefined,
       typeOther: type === "OTHER" ? typeOther || undefined : undefined,
       cradle: cradle ?? undefined,
@@ -120,11 +114,7 @@ export function BoatForm({
         cradle === "PRIVATE" ? landPlotNumber || undefined : undefined,
     });
     if (!parsed.success) {
-      const errs = fieldErrors(parsed.error);
-      // NaN weight from an unpicked range should read "choose a weight"
-      if (errs.weightKg && !knowsExactWeight)
-        errs.weightKg = "boatForm.errors.weightRequired";
-      setErrors(errs);
+      setErrors(fieldErrors(parsed.error));
       return;
     }
     setErrors({});
@@ -146,6 +136,24 @@ export function BoatForm({
           onChange={(e) => {
             setName(e.target.value);
             clear("name");
+          }}
+          autoComplete="off"
+        />
+      </Field>
+
+      <Field
+        id="boat-model"
+        label={t("boatForm.model")}
+        hint={t("boatForm.modelHint")}
+        error={errors.model}
+      >
+        <input
+          id="boat-model"
+          className={bigInputClass}
+          value={model}
+          onChange={(e) => {
+            setModel(e.target.value);
+            clear("model");
           }}
           autoComplete="off"
         />
@@ -229,54 +237,34 @@ export function BoatForm({
       <Field
         id="boat-weight"
         label={t("boatForm.weight")}
-        hint={knowsExactWeight ? undefined : t("boatForm.weightHint")}
+        hint={t("boatForm.weightHint")}
         error={errors.weightKg}
       >
-        {knowsExactWeight ? (
-          <input
-            id="boat-weight"
-            aria-label={t("boatForm.exactWeight")}
-            placeholder={t("boatForm.exactWeight")}
-            className={bigInputClass}
-            inputMode="numeric"
-            value={exactWeight}
-            onChange={(e) => {
-              setExactWeight(e.target.value);
-              clear("weightKg");
-            }}
-          />
-        ) : (
-          <div
-            role="radiogroup"
-            id="boat-weight"
-            className="grid gap-3 sm:grid-cols-2"
-          >
-            {ranges.map((r) => (
-              <ChoiceButton
-                key={r.maxKg}
-                selected={weightRange === r.maxKg}
-                onClick={() => {
-                  setWeightRange(r.maxKg);
-                  clear("weightKg");
-                }}
-              >
-                {weightOptionLabel(r, t, i18n.language)}
-              </ChoiceButton>
-            ))}
-          </div>
+        <div
+          role="radiogroup"
+          id="boat-weight"
+          className="grid gap-3 sm:grid-cols-2"
+        >
+          {ranges.map((r) => (
+            <ChoiceButton
+              key={r.maxKg}
+              selected={weightRange === r.maxKg}
+              onClick={() => {
+                setPickedRange(r.maxKg);
+                clear("weightKg");
+              }}
+            >
+              {weightOptionLabel(r, t, i18n.language)}
+            </ChoiceButton>
+          ))}
+        </div>
+        {ranges.length > 0 && (
+          <p className="text-muted-foreground text-base">
+            {t("boatForm.weightTooHeavy", {
+              t: formatTonnes(ranges[ranges.length - 1].maxKg, i18n.language),
+            })}
+          </p>
         )}
-        <label className="mt-1 flex min-h-12 cursor-pointer items-center gap-3 text-lg">
-          <input
-            type="checkbox"
-            className="size-6"
-            checked={knowsExactWeight}
-            onChange={(e) => {
-              setKnowsExactWeight(e.target.checked);
-              clear("weightKg");
-            }}
-          />
-          {t("boatForm.exactWeightToggle")}
-        </label>
       </Field>
 
       <Field

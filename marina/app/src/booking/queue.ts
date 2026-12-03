@@ -68,8 +68,7 @@ export async function loadPricingRules(
   ]);
   return {
     residentExtraLiftOre: settings.residentExtraLiftOre,
-    freeLiftsFullPortFee: settings.freeLiftsFullPortFee,
-    freeLiftsHalfPortFee: settings.freeLiftsHalfPortFee,
+    freeLiftsPerYear: settings.freeLiftsPerYear,
     freeLiftsInOffSeason: settings.freeLiftsInOffSeason,
     seasons: seasons.map((s) => ({
       startMonth: s.startMonth,
@@ -105,7 +104,6 @@ export function toMembership(
   m: {
     status: "ACTIVE" | "INACTIVE";
     validUntil: Date | null;
-    portFee: "FULL" | "HALF";
     paidYear: number | null;
   },
   feeRule: FeeRule | null,
@@ -113,7 +111,6 @@ export function toMembership(
   return {
     status: m.status,
     validUntil: m.validUntil ? toDateKey(m.validUntil) : null,
-    portFee: m.portFee,
     paidYear: m.paidYear,
     feeRule,
   };

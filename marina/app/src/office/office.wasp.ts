@@ -60,10 +60,10 @@ export const officeSpec: Spec = [
   action(saveCrane, { entities: ["Crane", "ScheduleTemplate"] }),
   action(saveWeightOptions, { entities: ["Settings"] }),
   action(setMembershipPaidYear, {
-    entities: ["User", "Membership", "AuditLog"],
+    entities: ["User", "Membership", "FeeClaim", "AuditLog"],
   }),
   action(setUserMembership, {
-    entities: ["User", "Membership", "MembershipClaim"],
+    entities: ["User", "Membership", "MembershipClaim", "FeeClaim"],
   }),
   action(adjustDay, { entities: [...BOOKING] }),
   query(getWeekSchedule, { entities: ["Crane", "ScheduleTemplate"] }),

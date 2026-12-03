@@ -8,7 +8,7 @@ import {
   saveWeightOptions,
   useQuery,
 } from "wasp/client/operations";
-import { weightOptionLabel } from "../boats/BoatForm";
+import { weightOptionLabel } from "../boats/boatText";
 import { weightOptions } from "../shared/cranes";
 import { Breadcrumb } from "../admin/layout/Breadcrumb";
 import { DefaultLayout } from "../admin/layout/DefaultLayout";
@@ -146,14 +146,19 @@ export function CranesPage({ user }: { user: AuthUser }) {
 }
 
 /**
- * The weight choices owners pick from in the boat form ("Under 2 ton",
- * "2–5 ton", …). The office types the upper limits in tonnes; "over the
- * last one" is added automatically.
+ * The weight choices owners pick from in the boat form ("0–3 ton",
+ * "3–6 ton", …). The office types the upper limits in tonnes. Choices no crane
+ * can lift are pointed out.
  */
 function WeightOptionsSection() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const { data } = useQuery(getPriceInfo);
+  const { data: cranes } = useQuery(getCranes);
+  const strongestKg = Math.max(
+    0,
+    ...(cranes ?? []).filter((c) => c.isActive).map((c) => c.maxBoatWeightKg),
+  );
   const [text, setText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; key: string } | null>(
@@ -217,6 +222,11 @@ function WeightOptionsSection() {
                 className="border-input rounded-md border px-3 py-2 text-base"
               >
                 {weightOptionLabel(o, t, lang)}
+                {cranes && o.maxKg > strongestKg && (
+                  <span className="text-destructive block font-medium">
+                    {t("office.weights.noCrane")}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

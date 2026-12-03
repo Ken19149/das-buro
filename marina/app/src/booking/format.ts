@@ -1,4 +1,6 @@
 // Client-side formatting helpers for booking screens.
+import type { TFunction } from "i18next";
+import type { ExistingBooking } from "./operations";
 import { formatMinutes, fromDateKey, type DateKey } from "./time";
 
 export { formatMinutes };
@@ -54,6 +56,7 @@ const KNOWN_ERRORS = [
   "NOT_BOOKABLE",
   "FULL",
   "ALREADY_BOOKED",
+  "BOAT_HAS_BOOKING",
   "NEEDS_WIDTH",
   "TOO_LATE_TO_CHANGE",
   "PRICE_DIFFERS",
@@ -68,4 +71,34 @@ export function bookingErrorKey(err: unknown): string {
   return KNOWN_ERRORS.includes(code as (typeof KNOWN_ERRORS)[number])
     ? `booking.errors.${code}`
     : "common.somethingWentWrong";
+}
+
+/** "tirsdag den 5. maj, kl. 12:00" for a boat's existing booking. */
+export function existingBookingParams(
+  e: ExistingBooking,
+  t: TFunction,
+  lang: string,
+) {
+  return {
+    boat: e.boatName,
+    date: formatDay(e.date, lang, true),
+    time: t(e.timeIsFinal ? "booking.atTime" : "booking.aroundTime", {
+      time: formatMinutes(e.startMinutes),
+    }),
+  };
+}
+
+/** Server booking error → the text to show, with the details it came with. */
+export function bookingErrorText(
+  err: unknown,
+  t: TFunction,
+  lang: string,
+): string {
+  type Data = { code?: string; existing?: ExistingBooking };
+  const e = err as { data?: Data & { data?: Data } } | null;
+  const existing = e?.data?.existing ?? e?.data?.data?.existing;
+  return t(
+    bookingErrorKey(err),
+    existing ? existingBookingParams(existing, t, lang) : {},
+  );
 }

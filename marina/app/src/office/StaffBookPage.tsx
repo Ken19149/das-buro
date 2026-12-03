@@ -17,7 +17,8 @@ import { DayRow } from "../booking/BookPage";
 import type { Period } from "../booking/engine";
 import { MonthCalendar } from "../booking/MonthCalendar";
 import {
-  bookingErrorKey,
+  bookingErrorText,
+  existingBookingParams,
   formatDay,
   formatKroner,
   formatMinutes,
@@ -124,14 +125,6 @@ function BookedSummary({
       }`,
     ],
     [t("booking.confirm.date"), formatDay(done.date, lang)],
-    [
-      t("booking.confirm.time"),
-      t("booking.confirm.timeValue", {
-        period: t(`booking.periods.${done.period}`),
-        start: formatMinutes(done.blockStartMinutes),
-        end: formatMinutes(done.blockEndMinutes),
-      }),
-    ],
   ];
   if (done.startMinutes !== null)
     rows.push(
@@ -455,13 +448,15 @@ function DayStep({
   } | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [errorText, setErrorText] = useState<string | null>(null);
   const availability = useQuery(getAvailability, {
     boatId,
     fromDate: fromDate ?? "1970-01-01",
     days: 14,
   });
   const data = availability.data;
+  const existing = data?.existingBooking ?? null;
+  const canPick = !!data?.crane && !existing;
 
   if (selected && data) {
     const day = data.days.find((d) => d.date === selected.date);
@@ -491,9 +486,9 @@ function DayStep({
             onChange={(e) => setNote(e.target.value)}
           />
         </Field>
-        {errorKey && (
+        {errorText && (
           <p role="alert" className="text-destructive text-lg">
-            {t(errorKey)}
+            {errorText}
           </p>
         )}
         <Button
@@ -502,7 +497,7 @@ function DayStep({
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            setErrorKey(null);
+            setErrorText(null);
             try {
               const res = await staffCreateBooking({
                 customerId: customer.id,
@@ -512,7 +507,7 @@ function DayStep({
               });
               onDone(res);
             } catch (err) {
-              setErrorKey(bookingErrorKey(err));
+              setErrorText(bookingErrorText(err, t, lang));
               setSelected(null);
               void availability.refetch();
             } finally {
@@ -531,14 +526,31 @@ function DayStep({
       <h2 className="mb-4 text-xl font-semibold">
         {t("office.book.chooseDay")}
       </h2>
-      {errorKey && (
+      {errorText && (
         <p role="alert" className="text-destructive mb-4 text-lg">
-          {t(errorKey)}
+          {errorText}
         </p>
       )}
       {!data && <p className="text-lg">{t("common.loading")}</p>}
       {data && !data.crane && <p className="text-lg">{t("booking.noCrane")}</p>}
-      {data?.crane && (
+      {existing && (
+        <div className="mb-4 rounded-md border-2 border-blue-700 bg-blue-50 p-4 text-lg text-blue-950">
+          <p className="mb-3 font-medium">
+            {t(
+              "office.book.existing",
+              existingBookingParams(existing, t, lang),
+            )}
+          </p>
+          <Link
+            to={routes.AdminRoute.build({ search: { date: existing.date } })}
+          >
+            <Button size="lg" className="h-14 text-lg">
+              {t("office.book.seeDay")}
+            </Button>
+          </Link>
+        </div>
+      )}
+      {canPick && (
         <div
           role="radiogroup"
           aria-label={t("booking.calendar.view")}
@@ -558,7 +570,7 @@ function DayStep({
           </ChoiceButton>
         </div>
       )}
-      {view === "calendar" && data?.crane && (
+      {view === "calendar" && canPick && data && (
         <MonthCalendar
           boatId={boatId}
           today={data.today}
@@ -567,7 +579,7 @@ function DayStep({
           onPick={(date, period) => setSelected({ date, period })}
         />
       )}
-      {view === "list" && (
+      {view === "list" && canPick && (
         <ul className="flex flex-col gap-4">
           {data?.days.map((day) => (
             <DayRow
@@ -579,7 +591,7 @@ function DayStep({
           ))}
         </ul>
       )}
-      {data && view === "list" && (
+      {data && canPick && view === "list" && (
         <div className="mt-6 flex gap-3">
           {(fromDate ?? data.today) > data.today && (
             <Button

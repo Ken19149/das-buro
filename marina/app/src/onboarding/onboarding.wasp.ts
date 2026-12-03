@@ -26,6 +26,7 @@ export const onboardingSpec: Spec = [
       "Boat",
       "Membership",
       "MembershipClaim",
+      "FeeClaim",
       "Crane",
       "Settings",
     ],

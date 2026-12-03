@@ -35,8 +35,8 @@ function PricingForm({ data }: { data: PricingData }) {
   const { t } = useTranslation();
   const [f, setF] = useState({
     residentExtraLift: oreToKr(data.residentExtraLiftOre),
-    freeFull: String(data.freeLiftsFullPortFee),
-    freeHalf: String(data.freeLiftsHalfPortFee),
+    freeLifts: String(data.freeLiftsPerYear),
+    oneBooking: data.oneBookingPerBoat,
     freeOff: data.freeLiftsInOffSeason,
     noShowFee: oreToKr(data.noShowFeeOre),
     deadline: String(data.changeDeadlineHours),
@@ -69,8 +69,7 @@ function PricingForm({ data }: { data: PricingData }) {
     const nums = {
       residentExtraLiftOre: krToOre(f.residentExtraLift),
       noShowFeeOre: krToOre(f.noShowFee),
-      freeLiftsFullPortFee: Number(f.freeFull),
-      freeLiftsHalfPortFee: Number(f.freeHalf),
+      freeLiftsPerYear: Number(f.freeLifts),
       changeDeadlineHours: Number(f.deadline),
       bookingHorizonDays: Number(f.horizon),
     };
@@ -91,6 +90,7 @@ function PricingForm({ data }: { data: PricingData }) {
       await savePricing({
         ...nums,
         freeLiftsInOffSeason: f.freeOff,
+        oneBookingPerBoat: f.oneBooking,
         refundPolicy: f.refundPolicy,
         membershipFeeCheck: f.feeCheck,
         membershipFeeDueMonth: f.feeMonth,
@@ -137,14 +137,9 @@ function PricingForm({ data }: { data: PricingData }) {
         hint={t("office.prices.residentsHint")}
       >
         <NumberField
-          label={t("office.prices.freeFull")}
-          value={f.freeFull}
-          onChange={(v) => set("freeFull", v)}
-        />
-        <NumberField
-          label={t("office.prices.freeHalf")}
-          value={f.freeHalf}
-          onChange={(v) => set("freeHalf", v)}
+          label={t("office.prices.freeLifts")}
+          value={f.freeLifts}
+          onChange={(v) => set("freeLifts", v)}
         />
         <Money
           label={t("office.prices.extraLift")}
@@ -256,6 +251,15 @@ function PricingForm({ data }: { data: PricingData }) {
           value={f.horizon}
           onChange={(v) => set("horizon", v)}
         />
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-lg">
+          <input
+            type="checkbox"
+            className="size-6"
+            checked={f.oneBooking}
+            onChange={(e) => set("oneBooking", e.target.checked)}
+          />
+          {t("office.prices.oneBooking")}
+        </label>
         <label className="flex flex-col gap-1 text-lg">
           <span className="font-medium">{t("office.prices.refundPolicy")}</span>
           <select

@@ -118,12 +118,7 @@ export function UsersTable() {
                 ) : (
                   <>
                     <span>{t(`office.users.roles.${u.role}`)}</span>
-                    {u.membership && (
-                      <span>
-                        {u.membership.memberNumber} ·{" "}
-                        {t(`office.portFee.${u.membership.portFee}`)}
-                      </span>
-                    )}
+                    {u.membership && <span>{u.membership.memberNumber}</span>}
                     {u._count.bookings > 0 && (
                       <span className="font-semibold text-blue-800">
                         {t("office.users.noShows")}: {u._count.bookings}
@@ -178,7 +173,6 @@ export function UsersTable() {
                     <MembershipCell
                       userId={u.id}
                       memberNumber={u.membership?.memberNumber ?? null}
-                      portFee={u.membership?.portFee ?? "FULL"}
                       inactive={u.membership?.status === "INACTIVE"}
                       paidYear={u.membership?.paidYear ?? null}
                     />
@@ -350,20 +344,17 @@ export function RemoveUserButton({
 export function MembershipCell({
   userId,
   memberNumber,
-  portFee: initialPortFee,
   inactive,
   paidYear,
 }: {
   userId: string;
   memberNumber: string | null;
-  portFee: "FULL" | "HALF";
   inactive: boolean;
   paidYear: number | null;
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(memberNumber ?? "");
-  const [portFee, setPortFee] = useState(initialPortFee);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
@@ -371,7 +362,7 @@ export function MembershipCell({
     setBusy(true);
     setErrorKey(null);
     try {
-      await setUserMembership({ userId, memberNumber: next, portFee });
+      await setUserMembership({ userId, memberNumber: next });
       setEditing(false);
     } catch (err) {
       const code =
@@ -394,7 +385,7 @@ export function MembershipCell({
           {memberNumber
             ? `${memberNumber}${
                 inactive ? ` (${t("office.users.inactive")})` : ""
-              } · ${t(`office.portFee.${initialPortFee}`)}`
+              }`
             : "—"}
         </span>
         {memberNumber && !inactive && (
@@ -423,15 +414,6 @@ export function MembershipCell({
         onChange={(e) => setValue(e.target.value)}
         autoFocus
       />
-      <select
-        aria-label={t("office.members.portFee")}
-        className="border-input bg-background h-10 rounded-md border px-2 text-base"
-        value={portFee}
-        onChange={(e) => setPortFee(e.target.value as "FULL" | "HALF")}
-      >
-        <option value="FULL">{t("office.portFee.FULL")}</option>
-        <option value="HALF">{t("office.portFee.HALF")}</option>
-      </select>
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
@@ -490,7 +472,9 @@ function FeeStatus({
     info.membershipFeeDueMonth - 1,
     info.membershipFeeDueDay,
   );
-  const pastDue = now >= due;
+  // Paying on the due date itself is in time.
+  const pastDue =
+    now >= new Date(due.getFullYear(), due.getMonth(), due.getDate() + 1);
   const paid = (paidYear ?? 0) >= year;
   // Next year to register: this year, or next year once this one is paid.
   const next = paid ? Math.max(paidYear!, year) + 1 : year;

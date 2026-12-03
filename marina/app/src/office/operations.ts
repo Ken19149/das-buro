@@ -54,6 +54,7 @@ const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export type ScheduleBooking = {
   id: string;
   slotOffset: number;
+  slotCount: number;
   /** Final time if the queue is locked, otherwise the current estimate. */
   startMinutes: number;
   timeIsFinal: boolean;
@@ -74,6 +75,7 @@ export type ScheduleBooking = {
   };
   boat: {
     name: string;
+    model: string | null;
     type: string;
     lengthCm: number;
     widthCm: number | null;
@@ -107,6 +109,7 @@ export type ScheduleBlock = {
 export type DaySchedule = {
   date: DateKey;
   today: DateKey;
+  timeZone: string;
   cranes: Array<{
     id: string;
     name: string;
@@ -170,6 +173,7 @@ export const getDaySchedule: GetDaySchedule<
   return {
     date,
     today,
+    timeZone: settings.timeZone,
     cranes: cranes.map((crane) => ({
       id: crane.id,
       name: crane.name,
@@ -212,6 +216,7 @@ export const getDaySchedule: GetDaySchedule<
               return {
                 id: b.id,
                 slotOffset: b.slotOffset!,
+                slotCount: b.slotCount,
                 startMinutes:
                   b.assignedStartMinutes ??
                   startMinutesFor(shape, b.slotOffset!),
@@ -238,6 +243,7 @@ export const getDaySchedule: GetDaySchedule<
                 },
                 boat: {
                   name: b.boat.name,
+                  model: b.boat.model,
                   type: b.boat.type,
                   lengthCm: b.boat.lengthCm,
                   widthCm: b.boat.widthCm,
@@ -527,8 +533,6 @@ export type StaffBookingDone = {
   bookingId: string;
   date: DateKey;
   period: Period;
-  blockStartMinutes: number;
-  blockEndMinutes: number;
   /** Assigned time, or the expected time while the queue can still move. */
   startMinutes: number | null;
   timeIsFinal: boolean;
@@ -571,8 +575,6 @@ export const staffCreateBooking: StaffCreateBooking<
     bookingId: b.id,
     date: toDateKey(b.block.date),
     period: b.block.period as Period,
-    blockStartMinutes: b.block.startMinutes,
-    blockEndMinutes: b.block.endMinutes,
     startMinutes:
       b.assignedStartMinutes ??
       (b.slotOffset !== null ? startMinutesFor(b.block, b.slotOffset) : null),
@@ -653,8 +655,6 @@ export const getMembershipClaims: GetMembershipClaims<
 const reviewArgs = z.object({
   claimId: z.string(),
   approve: z.boolean(),
-  /** Used when approving creates a new member record. */
-  portFee: z.enum(["FULL", "HALF"]).default("FULL"),
   note: z.string().trim().max(500).optional(),
 });
 
@@ -663,7 +663,7 @@ export const reviewMembershipClaim: ReviewMembershipClaim<
   void
 > = async (rawArgs, context) => {
   const staff = requireAdmin(context.user);
-  const { claimId, approve, note, portFee } = ensureArgsSchemaOrThrowHttpError(
+  const { claimId, approve, note } = ensureArgsSchemaOrThrowHttpError(
     reviewArgs,
     rawArgs,
   );
@@ -709,7 +709,6 @@ export const reviewMembershipClaim: ReviewMembershipClaim<
             email: u.email,
             phone: u.phone,
             status: "ACTIVE",
-            portFee,
             source: "MANUAL",
             paidYear: new Date().getFullYear(),
             userId: claim.userId,
@@ -738,7 +737,6 @@ export const reviewMembershipClaim: ReviewMembershipClaim<
           memberNumber: claim.memberNumber,
           userId: claim.userId,
           createdRecord,
-          ...(createdRecord ? { portFee } : {}),
         },
       },
     });

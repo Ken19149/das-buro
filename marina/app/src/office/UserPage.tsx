@@ -152,7 +152,6 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
           <MembershipCell
             userId={u.id}
             memberNumber={u.membership?.memberNumber ?? null}
-            portFee={u.membership?.portFee ?? "FULL"}
             inactive={u.membership?.status === "INACTIVE"}
             paidYear={u.membership?.paidYear ?? null}
           />

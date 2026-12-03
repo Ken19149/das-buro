@@ -22,12 +22,12 @@ export type SeasonRow = {
 
 export type PricingData = {
   residentExtraLiftOre: number;
-  freeLiftsFullPortFee: number;
-  freeLiftsHalfPortFee: number;
+  freeLiftsPerYear: number;
   freeLiftsInOffSeason: boolean;
   noShowFeeOre: number;
   changeDeadlineHours: number;
   bookingHorizonDays: number;
+  oneBookingPerBoat: boolean;
   refundPolicy: "NONE" | "FULL_BEFORE_DEADLINE";
   membershipFeeCheck: boolean;
   membershipFeeDueMonth: number;
@@ -51,12 +51,12 @@ async function loadPricingData(): Promise<PricingData> {
   ]);
   return {
     residentExtraLiftOre: s.residentExtraLiftOre,
-    freeLiftsFullPortFee: s.freeLiftsFullPortFee,
-    freeLiftsHalfPortFee: s.freeLiftsHalfPortFee,
+    freeLiftsPerYear: s.freeLiftsPerYear,
     freeLiftsInOffSeason: s.freeLiftsInOffSeason,
     noShowFeeOre: s.noShowFeeOre,
     changeDeadlineHours: s.changeDeadlineHours,
     bookingHorizonDays: s.bookingHorizonDays,
+    oneBookingPerBoat: s.oneBookingPerBoat,
     refundPolicy: s.refundPolicy,
     membershipFeeCheck: s.membershipFeeCheck,
     membershipFeeDueMonth: s.membershipFeeDueMonth,
@@ -100,8 +100,7 @@ const ore = z.number().int().min(0).max(10_000_000);
 const pricingArgs = z
   .object({
     residentExtraLiftOre: ore,
-    freeLiftsFullPortFee: z.number().int().min(0).max(20),
-    freeLiftsHalfPortFee: z.number().int().min(0).max(20),
+    freeLiftsPerYear: z.number().int().min(0).max(20),
     freeLiftsInOffSeason: z.boolean(),
     noShowFeeOre: ore,
     changeDeadlineHours: z
@@ -110,6 +109,7 @@ const pricingArgs = z
       .min(0)
       .max(24 * 14),
     bookingHorizonDays: z.number().int().min(7).max(400),
+    oneBookingPerBoat: z.boolean(),
     refundPolicy: z.enum(["NONE", "FULL_BEFORE_DEADLINE"]),
     membershipFeeCheck: z.boolean(),
     membershipFeeDueMonth: z.number().int().min(1).max(12),

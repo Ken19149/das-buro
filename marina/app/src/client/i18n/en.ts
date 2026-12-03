@@ -162,24 +162,28 @@ export const en = {
       title: "You're all set",
       craneFor: "{{boat}} will be lifted with the {{crane}}.",
       noCrane:
-        "{{boat}} is too big for our cranes (over 20 tonnes or wider than 4.65 m). You need to book an external crane company.",
+        "{{boat}} is too big for our cranes (see the sizes on the prices page). You need to book an external crane company.",
       callOffice: "Call the harbour office: {{phone}}",
       goToBooking: "Go to booking",
     },
   },
   boatForm: {
+    model: "Boat model",
+    modelHint:
+      'Make and model, e.g. Bavaria 34. If you don\'t know it, write "unknown".',
     name: "Boat name",
     type: "Type of boat",
     types: { SAILBOAT: "Sailboat", MOTORBOAT: "Motorboat", OTHER: "Other" },
     length: "Length (metres)",
     lengthHint: "E.g. 8.5",
     weight: "Weight",
-    weightHint: "Choose the closest range if you don't know the exact weight.",
+    weightHint:
+      "Choose the range your boat's weight is in. If in doubt, choose the heavier one.",
+    weightTooHeavy:
+      "If the boat weighs over {{t}} tonnes, our cranes can't lift it. Call the harbour office.",
     width: "Width / beam (metres)",
     widthHint: "The widest point of the boat, e.g. 3,2",
-    weightUnder: "Under {{t}} tonnes",
     weightBetween: "{{from}}–{{to}} tonnes",
-    weightOver: "Over {{t}} tonnes",
     typeOther: "What kind of boat?",
     typeOtherHint: "E.g. catamaran, dinghy or motorsailer.",
     cradle: "Cradle",
@@ -195,8 +199,6 @@ export const en = {
     },
     landPlotShort: "land plot {{n}}",
     landPlotNumberHint: "The number of your place ashore, if you have one.",
-    exactWeightToggle: "I know the exact weight",
-    exactWeight: "Exact weight (kg)",
     registrationNumber: "Registration number",
     errors: {
       cradleRequired: "Choose what the boat stands on.",
@@ -204,14 +206,17 @@ export const en = {
       nameRequired: "Please enter the boat's name.",
       lengthInvalid: "Please enter the length in metres, e.g. 8.5",
       weightRequired: "Please choose a weight.",
-      exactWeightInvalid: "Please enter the weight in kg, e.g. 2500",
+      modelRequired:
+        'Please enter the boat model. If you don\'t know it, write "unknown".',
     },
   },
   account: {
-    widthShort: "width",
+    length: "Length",
+    width: "Width",
+    craneLabel: "Crane",
     needsWidth:
       'We need the boat\'s width to choose the right crane. Press "Edit" and fill in the width.',
-    portFee: { FULL: "full port fee", HALF: "half port fee" },
+    needsModel: 'We need the boat model. Press "Edit" and write it.',
     title: "My account",
     details: "My details",
     name: "Name",
@@ -274,9 +279,8 @@ export const en = {
     hasBookingsRemove: "This boat has upcoming bookings. Cancel them first.",
     hasBookingsChange:
       "With these measurements the boat would need another crane, but it has upcoming bookings. Please call the harbour office.",
-    crane: "Crane: {{crane}}",
     noCrane:
-      "Too big for our cranes (over 20 tonnes or wider than 4.65 m). You need to book an external crane company. Call the harbour office if you have questions.",
+      "Too big for our cranes (see the sizes on the prices page). You need to book an external crane company. Call the harbour office if you have questions.",
   },
   booking: {
     calendar: {
@@ -290,8 +294,11 @@ export const en = {
         "Tap a day with a border to see the free times. A dot means only a few places are left. Crossed-out days are fully booked.",
     },
     freeLift: "Free (included lift)",
-    feeUnpaid:
-      "We have not registered your membership fee for {{year}} as paid, so the lift costs the same as for non-members. If you have paid, please call the harbour office.",
+    atTime: "at {{time}}",
+    aroundTime: "around {{time}}",
+    existing:
+      "{{boat}} already has a booking: {{date}}, {{time}}. A boat can only have one booking at a time. You can move or cancel it under My bookings.",
+    toMyBookings: "See my bookings",
     freeLiftsLeft:
       "You have {{count}} of {{allowance}} free lifts left in {{year}}.",
     needsWidth:
@@ -319,7 +326,7 @@ export const en = {
     earlier: "Earlier days",
     later: "Later days",
     noCrane:
-      "Too big for our cranes (over 20 tonnes or wider than 4.65 m). You need to book an external crane company. Call the harbour office if you have questions.",
+      "Too big for our cranes (see the sizes on the prices page). You need to book an external crane company. Call the harbour office if you have questions.",
     confirm: {
       title: "Check your booking",
       date: "Day",
@@ -343,11 +350,14 @@ export const en = {
     },
     errors: {
       NO_CRANE:
-        "Too big for our cranes (over 20 tonnes or wider than 4.65 m). You need to book an external crane company. Call the harbour office if you have questions.",
+        "Too big for our cranes (see the sizes on the prices page). You need to book an external crane company. Call the harbour office if you have questions.",
       NOT_BOOKABLE:
         "That time can no longer be booked. Please choose another one.",
       FULL: "Sorry, it was just fully booked. Please choose another time.",
-      ALREADY_BOOKED: "This boat is already booked at that time.",
+      ALREADY_BOOKED:
+        "{{boat}} is already booked on {{date}}, {{time}}. Choose another day or half-day.",
+      BOAT_HAS_BOOKING:
+        "{{boat}} already has a booking: {{date}}, {{time}}. A boat can only have one booking at a time.",
       NEEDS_WIDTH: "Please add your boat's width under My account first.",
       TOO_LATE_TO_CHANGE:
         "It is too late to change this booking online. Please call the harbour office.",
@@ -419,6 +429,7 @@ export const en = {
       noShowFee: "No-show fee {{amount}} kr. (collect at office)",
       noHours: "no opening hours",
       open: "Open this half-day",
+      adjustShort: "Adjust",
       adjust: "Change this day",
       adjusted: "Changed",
       closed: "Closed",
@@ -445,6 +456,8 @@ export const en = {
       prev: "Previous day",
       next: "Next day",
       print: "Print",
+      views: { calendar: "Calendar", list: "List" },
+      hasNote: "See note",
       noSchedule: "No crane times this day.",
       empty: "No bookings yet.",
       booked: "{{count}} of {{capacity}} booked",
@@ -512,6 +525,8 @@ export const en = {
         "The time can move a little earlier if someone ahead cancels. The customer gets the exact time by email, or see it in the day view.",
       bookAnother: "Book another",
       seeDay: "See the day",
+      existing:
+        "{{boat}} already has a booking: {{date}}, {{time}}. A boat can only have one booking at a time. Cancel it first if the customer wants another time.",
       noLogin: "no login",
       noBoats: "This customer has no boat yet.",
       email: "Email",
@@ -523,7 +538,6 @@ export const en = {
       MEMBER_ALREADY_LINKED:
         "That member number is already linked to another customer.",
     },
-    portFee: { FULL: "Full port fee", HALF: "Half port fee" },
     schedule: {
       title: "Weekly schedule",
       intro:
@@ -557,12 +571,11 @@ export const en = {
       publicLink: "Open the prices page",
       nonResident: "Non-residents",
       nonResidentHint:
-        "Price per lift for boat owners who don't pay port fee, per crane.",
-      residents: "Residents (port fee)",
+        "Price per lift for boat owners who are not members or have not paid the membership fee, per crane.",
+      residents: "Residents (members)",
       residentsHint:
-        "Members who pay port fee get free lifts per calendar year. Further lifts cost the extra-lift price.",
-      freeFull: "Free lifts per year, full port fee",
-      freeHalf: "Free lifts per year, half port fee",
+        "Members who have paid the full membership fee get free lifts per calendar year. Further lifts cost the extra-lift price.",
+      freeLifts: "Free lifts per year, full membership fee paid",
       extraLift: "Extra lift for residents",
       freeOff: "Free lifts can also be used outside the lifting seasons",
       seasons: "Lifting seasons",
@@ -593,9 +606,10 @@ export const en = {
       noShowFee: "Fee for not showing up",
       deadline: "Change/cancel until (hours before)",
       horizon: "Customers can book (days ahead)",
+      oneBooking: "A boat can only have one upcoming booking at a time",
       fee: {
         title: "Membership fee",
-        hint: "Members pay a fee once a year. If it isn't registered as paid for the year once the deadline has passed, they book at the non-member price and get no free lifts. Register payments under Users.",
+        hint: "Members pay a fee once a year. If it isn't registered as paid for the year, from the day after the deadline they book at the non-member price and get no free lifts. Register payments under Users, or approve them under Memberships when members report them.",
         check: "Check that members have paid their fee",
         dueBy: "Must be paid by",
       },
@@ -652,6 +666,10 @@ export const en = {
         membership_reject: "Rejected membership",
         membership_set: "Set member number",
         membership_remove: "Removed membership",
+        membership_paid: "Registered membership fee",
+        membership_fee_claim: "Reported fee as paid",
+        membership_fee_approve: "Approved fee payment",
+        membership_fee_reject: "Rejected fee payment",
         membership_autolink: "Linked membership by email",
         customer_create: "Created phone customer",
         user_role_update: "Changed role",
@@ -674,12 +692,13 @@ export const en = {
     weights: {
       title: "Weight choices in the boat form",
       intro:
-        "Boat owners who don't know the exact weight pick a weight range. Set the limits to match the cradles and cranes. Boats already registered keep their weight.",
+        "Boat owners pick a weight range. Set the limits to match the cradles and cranes. Boats already registered keep their weight.",
       label: "Upper limits in tonnes",
-      hint: 'Separate with semicolons, e.g. 2; 5; 8; 12; 20. "Over" the last one is added automatically.',
+      hint: "Separate with semicolons, e.g. 3; 6; 8; 15; 25; 35. The last one should be what the strongest crane can lift.",
       invalid:
         "Enter 1–12 numbers between 0.1 and 100 tonnes, separated by semicolons.",
       preview: "Boat owners see:",
+      noCrane: "No crane can lift this",
       saved: "Saved. The boat form uses the new choices.",
     },
     cranes: {
@@ -813,7 +832,6 @@ export const en = {
       noRecordCreate:
         "Not on the member list. Approving creates the member with this number.",
       approveCreate: "Approve and create member",
-      portFee: "Port fee",
       title: "Membership claims",
       none: "No claims are waiting.",
       claimed: "Says they are member no. {{n}}",
@@ -825,15 +843,39 @@ export const en = {
       reject: "Reject",
       message: "Message",
     },
+    feeClaims: {
+      title: "Membership fee payments to check",
+      intro:
+        "Members who have told us that this year's fee is paid. Check the payment before approving.",
+      claimed:
+        "Says on {{date}} that the {{year}} fee is paid (member no. {{n}})",
+      approve: "Approve: paid for {{year}}",
+      reject: "Not paid",
+    },
+  },
+  fee: {
+    paid: "Your membership fee for {{year}} is registered as paid.",
+    notYet:
+      "Your membership fee for {{year}} is not registered as paid yet. It is due {{date}}.",
+    overdue:
+      "We have not registered your membership fee for {{year}} as paid, so a lift costs the same as for non-members.",
+    claim: "I have paid for {{year}}",
+    message: "When and how did you pay?",
+    messageHint: "E.g. bank transfer on 20 February.",
+    send: "Send to the harbour office",
+    pending:
+      "Thank you! The harbour office is checking your payment. Until it is approved, the prices you see here apply.",
+    rejected:
+      "The harbour office could not find your payment. Call them, or try again with more details.",
   },
   cranes: { SMALL: "small crane", BIG: "big crane" },
   prices: {
     title: "Prices and rules for crane lifts",
     date: "{{day}} {{month}}",
-    residents: "Residents (paying port fee)",
+    residents: "Residents (members)",
     residentsIntro: "Free lifts are counted per calendar year.",
-    fullPortFee: "Full port fee",
-    halfPortFee: "Half port fee",
+    fullFeePaid: "Full membership fee paid",
+    oneBooking: "A boat can only have one upcoming booking at a time.",
     freeLifts: "{{count}} free lifts per year",
     extraLift: "Extra lift",
     nonResidents: "Non-residents, per lift",

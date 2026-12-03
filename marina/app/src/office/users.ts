@@ -59,7 +59,6 @@ export type UserDetail = {
   membership: {
     memberNumber: string;
     status: "ACTIVE" | "INACTIVE";
-    portFee: "FULL" | "HALF";
     paidYear: number | null;
   } | null;
   boats: MyBoat[];
@@ -86,7 +85,6 @@ export const getUserDetail: GetUserDetail<
           select: {
             memberNumber: true,
             status: true,
-            portFee: true,
             paidYear: true,
           },
         },

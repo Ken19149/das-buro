@@ -20,7 +20,6 @@ import { isAdmin } from "../shared/roles";
 import {
   availability,
   changeDeadline,
-  freeLiftsPerYear,
   isMemberOn,
   unpaidFeeYear,
   nextOffset,
@@ -49,6 +48,7 @@ import {
   lockBlock,
   compactBlock,
   tidyBlock,
+  type Tx,
 } from "./queue";
 import {
   addDays,
@@ -64,12 +64,65 @@ export type BookingErrorCode =
   | "NOT_BOOKABLE"
   | "FULL"
   | "ALREADY_BOOKED"
+  | "BOAT_HAS_BOOKING"
   | "NEEDS_WIDTH"
   | "TOO_LATE_TO_CHANGE"
   | "PRICE_DIFFERS";
 
-function bookingError(status: number, code: BookingErrorCode): HttpError {
-  return new HttpError(status, code, { code });
+function bookingError(
+  status: number,
+  code: BookingErrorCode,
+  existing?: ExistingBooking,
+): HttpError {
+  return new HttpError(status, code, { code, existing });
+}
+
+/** The booking a boat already has, for "already booked on … at …". */
+export type ExistingBooking = {
+  boatName: string;
+  date: DateKey;
+  period: Period;
+  startMinutes: number;
+  /** false: the time can still move earlier. */
+  timeIsFinal: boolean;
+};
+
+/**
+ * The boat's upcoming booking (a running unpaid hold counts), if any. Pass
+ * `blockId` to look only in that half-day.
+ */
+async function findExistingBooking(
+  db: Tx | typeof prisma,
+  boatId: string,
+  opts: { now: Date; today: DateKey; blockId?: string; excludeId?: string },
+): Promise<ExistingBooking | null> {
+  const b = await db.booking.findFirst({
+    where: {
+      boatId,
+      ...(opts.excludeId ? { id: { not: opts.excludeId } } : {}),
+      ...(opts.blockId
+        ? { blockId: opts.blockId, ...liveBookingWhere(opts.now) }
+        : {
+            slotOffset: { not: null },
+            block: { date: { gte: fromDateKey(opts.today) } },
+            OR: [
+              { status: "CONFIRMED" },
+              { status: "HELD", holdExpiresAt: { gt: opts.now } },
+            ],
+          }),
+    },
+    include: { block: true, boat: true },
+    orderBy: [{ block: { date: "asc" } }, { block: { startMinutes: "asc" } }],
+  });
+  if (!b) return null;
+  return {
+    boatName: b.boat.name,
+    date: toDateKey(b.block.date),
+    period: b.block.period,
+    startMinutes:
+      b.assignedStartMinutes ?? startMinutesFor(b.block, b.slotOffset ?? 0),
+    timeIsFinal: b.assignedStartMinutes !== null,
+  };
 }
 
 const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -150,6 +203,8 @@ export type AvailabilityResult = {
   freeLifts: Array<{ year: number; allowance: number; left: number }> | null;
   /** Member whose yearly fee isn't registered for this year (past due). */
   unpaidFeeYear: number | null;
+  /** Boats may only have one upcoming booking, and this one has it. */
+  existingBooking: ExistingBooking | null;
   today: DateKey;
   changeDeadlineHours: number;
   /** Last day customers can book (Settings.bookingHorizonDays from today). */
@@ -178,6 +233,7 @@ export const getAvailability: GetAvailability<
       needsWidth: needsWidth(boat, cranes),
       freeLifts: null,
       unpaidFeeYear: null,
+      existingBooking: null,
       today,
       changeDeadlineHours: settings.changeDeadlineHours,
       horizonEnd: addDays(today, settings.bookingHorizonDays),
@@ -266,7 +322,7 @@ export const getAvailability: GetAvailability<
     freeLifts:
       membership && isMemberOn(from, membership)
         ? years.map((year) => {
-            const allowance = freeLiftsPerYear(membership.portFee, rules);
+            const allowance = rules.freeLiftsPerYear;
             return {
               year,
               allowance,
@@ -278,6 +334,9 @@ export const getAvailability: GetAvailability<
       membership?.status === "ACTIVE"
         ? unpaidFeeYear(from, membership) ?? unpaidFeeYear(to, membership)
         : null,
+    existingBooking: settings.oneBookingPerBoat
+      ? await findExistingBooking(prisma, boat.id, { now, today })
+      : null,
     today,
     changeDeadlineHours: settings.changeDeadlineHours,
     horizonEnd,
@@ -377,6 +436,13 @@ export async function placeBooking(args: {
     // Price inside the transaction, with the customer locked, so two
     // bookings at once can't both use the last free lift.
     await lockCustomer(tx, args.customerId);
+    if (settings.oneBookingPerBoat) {
+      const existing = await findExistingBooking(tx, args.boat.id, {
+        now,
+        today,
+      });
+      if (existing) throw bookingError(409, "BOAT_HAS_BOOKING", existing);
+    }
     const q = await quoteFor(tx, {
       customerId: args.customerId,
       date: args.date,
@@ -427,14 +493,12 @@ export async function placeBooking(args: {
     if (a.status !== "AVAILABLE" && a.status !== "FEW_LEFT")
       throw bookingError(409, "NOT_BOOKABLE");
 
-    const duplicate = await tx.booking.findFirst({
-      where: {
-        blockId: block.id,
-        boatId: args.boat.id,
-        ...liveBookingWhere(now),
-      },
+    const duplicate = await findExistingBooking(tx, args.boat.id, {
+      now,
+      today,
+      blockId: block.id,
     });
-    if (duplicate) throw bookingError(409, "ALREADY_BOOKED");
+    if (duplicate) throw bookingError(409, "ALREADY_BOOKED", duplicate);
 
     const slotOffset = nextOffset(live);
     const needsPayment = q.amountOre > 0 && !args.byStaff;
@@ -691,15 +755,13 @@ export const changeBooking: ChangeBooking<
     if (a.status === "FULL") throw bookingError(409, "FULL");
     if (a.status !== "AVAILABLE" && a.status !== "FEW_LEFT")
       throw bookingError(409, "NOT_BOOKABLE");
-    const dup = await tx.booking.findFirst({
-      where: {
-        blockId: target.id,
-        boatId: booking.boatId,
-        id: { not: booking.id },
-        ...liveBookingWhere(now),
-      },
+    const dup = await findExistingBooking(tx, booking.boatId, {
+      now,
+      today,
+      blockId: target.id,
+      excludeId: booking.id,
     });
-    if (dup) throw bookingError(409, "ALREADY_BOOKED");
+    if (dup) throw bookingError(409, "ALREADY_BOOKED", dup);
 
     const slotOffset = nextOffset(live);
     await tx.booking.update({
@@ -746,8 +808,6 @@ export type MyBooking = {
   boatId: string;
   boatName: string;
   craneName: string;
-  blockStartMinutes: number;
-  blockEndMinutes: number;
   /** Unpaid booking whose place is still held: show "Pay now". */
   canPay: boolean;
   /** Current place in the queue as a time; can only move earlier until locked. */
@@ -810,8 +870,6 @@ export const getMyBookings: GetMyBookings<void, MyBookingsResult> = async (
       boatId: b.boatId,
       boatName: b.boat.name,
       craneName: b.block.crane.name,
-      blockStartMinutes: b.block.startMinutes,
-      blockEndMinutes: b.block.endMinutes,
       canPay:
         b.status === "HELD" &&
         b.paymentStatus === "PENDING" &&

@@ -59,33 +59,34 @@ export function needsWidth(
 }
 
 /**
- * Weight choices in the boat form, for owners who don't know the exact
- * weight. The office sets the upper limits (Settings.weightOptionsKg, e.g.
- * to match the cradles or the crane limits); a last "over N t" choice is
- * added. We store the upper limit, so crane selection is conservative.
+ * Weight choices in the boat form. The office sets the upper limits
+ * (Settings.weightOptionsKg, matching the cradles and the cranes); there is no
+ * choice above the last one, because no crane can lift it. We store the upper
+ * limit, so crane selection is conservative.
  */
 export type WeightOption = {
   /** Stored as the boat's weight. */
   maxKg: number;
   /** Lower bound in kg (0 for the first), for the label. */
   fromKg: number;
-  /** The open-ended last choice ("over N t"). */
-  over: boolean;
 };
 
 export function weightOptions(limitsKg: number[]): WeightOption[] {
   const limits = [...new Set(limitsKg)]
     .filter((n) => Number.isInteger(n) && n > 0)
     .sort((a, b) => a - b);
-  const options = limits.map((maxKg, i) => ({
+  return limits.map((maxKg, i) => ({
     maxKg,
     fromKg: i === 0 ? 0 : limits[i - 1],
-    over: false,
   }));
-  const last = limits[limits.length - 1];
-  if (last !== undefined)
-    options.push({ maxKg: last + 1, fromKg: last, over: true });
-  return options;
+}
+
+/** The choice a weight falls in, or null if it is above the last one. */
+export function weightOptionFor(
+  weightKg: number,
+  options: WeightOption[],
+): WeightOption | null {
+  return options.find((o) => weightKg <= o.maxKg) ?? null;
 }
 
 /** "2", "2,5" (da) or "2.5" (en) tonnes, from kg. */

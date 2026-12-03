@@ -167,25 +167,28 @@ export const da: Translations = {
       title: "Du er klar",
       craneFor: "{{boat}} bliver løftet med den {{crane}}.",
       noCrane:
-        "{{boat}} er for stor til havnens kraner (over 20 ton eller bredere end 4,65 m). Du skal selv bestille et eksternt kranfirma.",
+        "{{boat}} er for stor til havnens kraner (se størrelserne på prissiden). Du skal selv bestille et eksternt kranfirma.",
       callOffice: "Ring til havnekontoret: {{phone}}",
       goToBooking: "Gå til booking",
     },
   },
   boatForm: {
     name: "Bådens navn",
+    model: "Bådmodel",
+    modelHint:
+      'Mærke og model, f.eks. Bavaria 34. Kender du den ikke, så skriv "ukendt".',
     type: "Bådtype",
     types: { SAILBOAT: "Sejlbåd", MOTORBOAT: "Motorbåd", OTHER: "Andet" },
     length: "Længde (meter)",
     lengthHint: "F.eks. 8,5",
     weight: "Vægt",
     weightHint:
-      "Vælg det nærmeste interval, hvis du ikke kender den præcise vægt.",
+      "Vælg det interval, bådens vægt ligger i. Er du i tvivl, så vælg det tungeste.",
+    weightTooHeavy:
+      "Vejer båden over {{t}} ton, kan havnens kraner ikke løfte den. Ring til havnekontoret.",
     width: "Bredde (meter)",
     widthHint: "Bådens største bredde, f.eks. 3,2",
-    weightUnder: "Under {{t}} ton",
     weightBetween: "{{from}}–{{to}} ton",
-    weightOver: "Over {{t}} ton",
     typeOther: "Hvilken slags båd?",
     typeOtherHint: "F.eks. katamaran, jolle eller motorsejler.",
     cradle: "Bukkesæt",
@@ -201,8 +204,6 @@ export const da: Translations = {
     },
     landPlotShort: "landplads {{n}}",
     landPlotNumberHint: "Nummeret på din plads på land, hvis du har en.",
-    exactWeightToggle: "Jeg kender den præcise vægt",
-    exactWeight: "Præcis vægt (kg)",
     registrationNumber: "Registreringsnummer",
     errors: {
       cradleRequired: "Vælg hvad båden står på.",
@@ -210,14 +211,17 @@ export const da: Translations = {
       nameRequired: "Skriv venligst bådens navn.",
       lengthInvalid: "Skriv længden i meter, f.eks. 8,5",
       weightRequired: "Vælg venligst en vægt.",
-      exactWeightInvalid: "Skriv vægten i kg, f.eks. 2500",
+      modelRequired:
+        'Skriv bådens model. Kender du den ikke, så skriv "ukendt".',
     },
   },
   account: {
-    widthShort: "bredde",
+    length: "Længde",
+    width: "Bredde",
+    craneLabel: "Kran",
     needsWidth:
       'Vi mangler bådens bredde for at vælge den rigtige kran. Tryk "Ret" og udfyld bredden.',
-    portFee: { FULL: "fuld havneafgift", HALF: "halv havneafgift" },
+    needsModel: 'Vi mangler bådens model. Tryk "Ret" og skriv den.',
     title: "Min konto",
     details: "Mine oplysninger",
     name: "Navn",
@@ -280,9 +284,8 @@ export const da: Translations = {
     hasBookingsRemove: "Båden har kommende bookinger. Aflys dem først.",
     hasBookingsChange:
       "Med de mål skal båden bruge en anden kran, men den har kommende bookinger. Ring venligst til havnekontoret.",
-    crane: "Kran: {{crane}}",
     noCrane:
-      "For stor til havnens kraner (over 20 ton eller bredere end 4,65 m). Du skal selv bestille et eksternt kranfirma. Ring til havnekontoret, hvis du har spørgsmål.",
+      "For stor til havnens kraner (se størrelserne på prissiden). Du skal selv bestille et eksternt kranfirma. Ring til havnekontoret, hvis du har spørgsmål.",
   },
   booking: {
     calendar: {
@@ -296,8 +299,11 @@ export const da: Translations = {
         "Tryk på en dag med en ramme for at se de ledige tider. En prik betyder, at der er få pladser tilbage. Overstregede dage er fuldt bookede.",
     },
     freeLift: "Gratis (inkluderet løft)",
-    feeUnpaid:
-      "Vi har ikke registreret, at dit medlemskontingent for {{year}} er betalt. Derfor koster løftet det samme som for ikke-medlemmer. Har du betalt, så ring til havnekontoret.",
+    atTime: "kl. {{time}}",
+    aroundTime: "ca. kl. {{time}}",
+    existing:
+      "{{boat}} har allerede en booking: {{date}}, {{time}}. En båd kan kun have én booking ad gangen. Du kan flytte eller aflyse den under Mine bookinger.",
+    toMyBookings: "Se mine bookinger",
     freeLiftsLeft:
       "Du har {{count}} af {{allowance}} gratis kranløft tilbage i {{year}}.",
     needsWidth:
@@ -325,7 +331,7 @@ export const da: Translations = {
     earlier: "Tidligere dage",
     later: "Senere dage",
     noCrane:
-      "For stor til havnens kraner (over 20 ton eller bredere end 4,65 m). Du skal selv bestille et eksternt kranfirma. Ring til havnekontoret, hvis du har spørgsmål.",
+      "For stor til havnens kraner (se størrelserne på prissiden). Du skal selv bestille et eksternt kranfirma. Ring til havnekontoret, hvis du har spørgsmål.",
     confirm: {
       title: "Tjek din booking",
       date: "Dag",
@@ -349,10 +355,13 @@ export const da: Translations = {
     },
     errors: {
       NO_CRANE:
-        "For stor til havnens kraner (over 20 ton eller bredere end 4,65 m). Du skal selv bestille et eksternt kranfirma. Ring til havnekontoret, hvis du har spørgsmål.",
+        "For stor til havnens kraner (se størrelserne på prissiden). Du skal selv bestille et eksternt kranfirma. Ring til havnekontoret, hvis du har spørgsmål.",
       NOT_BOOKABLE: "Den tid kan ikke længere bookes. Vælg venligst en anden.",
       FULL: "Beklager, den blev netop fuldt booket. Vælg venligst en anden tid.",
-      ALREADY_BOOKED: "Denne båd er allerede booket på det tidspunkt.",
+      ALREADY_BOOKED:
+        "{{boat}} er allerede booket {{date}}, {{time}}. Vælg en anden dag eller halvdag.",
+      BOAT_HAS_BOOKING:
+        "{{boat}} har allerede en booking: {{date}}, {{time}}. En båd kan kun have én booking ad gangen.",
       NEEDS_WIDTH: "Udfyld venligst bådens bredde under Min konto først.",
       TOO_LATE_TO_CHANGE:
         "Det er for sent at ændre bookingen online. Ring venligst til havnekontoret.",
@@ -422,6 +431,7 @@ export const da: Translations = {
       noShowFee: "Gebyr for udeblivelse {{amount}} kr. (opkræves af kontoret)",
       noHours: "ingen åbningstid",
       open: "Åbn denne halvdag",
+      adjustShort: "Ret",
       adjust: "Ret denne dag",
       adjusted: "Ændret",
       closed: "Lukket",
@@ -448,6 +458,8 @@ export const da: Translations = {
       prev: "Forrige dag",
       next: "Næste dag",
       print: "Udskriv",
+      views: { calendar: "Kalender", list: "Liste" },
+      hasNote: "Se note",
       noSchedule: "Ingen krantider denne dag.",
       empty: "Ingen bookinger endnu.",
       booked: "{{count}} af {{capacity}} booket",
@@ -514,6 +526,8 @@ export const da: Translations = {
         "Tiden kan rykke lidt tidligere, hvis nogen foran aflyser. Kunden får den præcise tid på e-mail, eller den kan ses i dagsoversigten.",
       bookAnother: "Book en til",
       seeDay: "Se dagen",
+      existing:
+        "{{boat}} har allerede en booking: {{date}}, {{time}}. En båd kan kun have én booking ad gangen. Aflys den først, hvis kunden vil have en anden tid.",
       noLogin: "uden login",
       noBoats: "Kunden har ingen båd endnu.",
       email: "E-mail",
@@ -525,7 +539,6 @@ export const da: Translations = {
       MEMBER_ALREADY_LINKED:
         "Det medlemsnummer er allerede knyttet til en anden kunde.",
     },
-    portFee: { FULL: "Fuld havneafgift", HALF: "Halv havneafgift" },
     schedule: {
       title: "Ugeskema",
       intro:
@@ -559,12 +572,11 @@ export const da: Translations = {
       publicLink: "Åbn prissiden",
       nonResident: "Ikke-hjemmehørende",
       nonResidentHint:
-        "Pris pr. løft for bådejere, der ikke betaler havneafgift, pr. kran.",
-      residents: "Hjemmehørende (havneafgift)",
+        "Pris pr. løft for bådejere, der ikke er medlemmer eller ikke har betalt kontingent, pr. kran.",
+      residents: "Hjemmehørende (medlemmer)",
       residentsHint:
-        "Medlemmer, der betaler havneafgift, har gratis kranløft pr. kalenderår. Derefter koster et løft prisen for ekstra løft.",
-      freeFull: "Gratis løft pr. år, fuld havneafgift",
-      freeHalf: "Gratis løft pr. år, halv havneafgift",
+        "Medlemmer, der har betalt fuldt kontingent, har gratis kranløft pr. kalenderår. Derefter koster et løft prisen for ekstra løft.",
+      freeLifts: "Gratis løft pr. år, fuldt kontingent betalt",
       extraLift: "Ekstra løft for hjemmehørende",
       freeOff: "Gratis løft kan også bruges uden for løftesæsonerne",
       seasons: "Løftesæsoner",
@@ -595,9 +607,10 @@ export const da: Translations = {
       noShowFee: "Gebyr for udeblivelse",
       deadline: "Ændring/aflysning indtil (timer før)",
       horizon: "Kunder kan booke (dage frem)",
+      oneBooking: "En båd kan kun have én kommende booking ad gangen",
       fee: {
         title: "Medlemskontingent",
-        hint: "Medlemmer betaler kontingent én gang om året. Er det ikke registreret som betalt for året, når fristen er passeret, booker de til prisen for ikke-medlemmer og får ingen gratis løft. Registrér betalinger under Brugere.",
+        hint: "Medlemmer betaler kontingent én gang om året. Er det ikke registreret som betalt for året, booker de fra dagen efter fristen til prisen for ikke-medlemmer og får ingen gratis løft. Registrér betalinger under Brugere, eller godkend dem under Medlemskaber, når medlemmet selv melder, at der er betalt.",
         check: "Tjek at medlemmer har betalt kontingent",
         dueBy: "Skal være betalt senest",
       },
@@ -654,6 +667,10 @@ export const da: Translations = {
         membership_reject: "Afviste medlemskab",
         membership_set: "Satte medlemsnummer",
         membership_remove: "Fjernede medlemskab",
+        membership_paid: "Registrerede kontingent",
+        membership_fee_claim: "Oplyste betalt kontingent",
+        membership_fee_approve: "Godkendte betalt kontingent",
+        membership_fee_reject: "Afviste betalt kontingent",
         membership_autolink: "Koblede medlemskab via e-mail",
         customer_create: "Oprettede telefonkunde",
         user_role_update: "Ændrede rolle",
@@ -676,11 +693,12 @@ export const da: Translations = {
     weights: {
       title: "Vægtvalg i bådformularen",
       intro:
-        "Bådejere, der ikke kender den præcise vægt, vælger et vægtinterval. Sæt grænserne, så de passer til bukkesættene og kranerne. Både, der allerede er oprettet, beholder deres vægt.",
+        "Bådejere vælger et vægtinterval. Sæt grænserne, så de passer til bukkesættene og kranerne. Både, der allerede er oprettet, beholder deres vægt.",
       label: "Øvre grænser i ton",
-      hint: 'Adskil med semikolon, f.eks. 2; 5; 8; 12; 20. "Over" den sidste tilføjes automatisk.',
+      hint: "Adskil med semikolon, f.eks. 3; 6; 8; 15; 25; 35. Den sidste skal være det, den stærkeste kran kan løfte.",
       invalid: "Skriv 1–12 tal mellem 0,1 og 100 ton, adskilt med semikolon.",
       preview: "Bådejerne ser:",
+      noCrane: "Ingen kran kan løfte det",
       saved: "Gemt. Bådformularen bruger de nye valg.",
     },
     cranes: {
@@ -813,7 +831,6 @@ export const da: Translations = {
       noRecordCreate:
         "Står ikke på medlemslisten. Godkender du, oprettes medlemmet med dette nummer.",
       approveCreate: "Godkend og opret medlem",
-      portFee: "Havneafgift",
       title: "Medlemskaber til godkendelse",
       none: "Ingen anmodninger venter.",
       claimed: "Oplyser medlem nr. {{n}}",
@@ -825,15 +842,39 @@ export const da: Translations = {
       reject: "Afvis",
       message: "Besked",
     },
+    feeClaims: {
+      title: "Betalt kontingent til godkendelse",
+      intro:
+        "Medlemmer, der har meldt, at årets kontingent er betalt. Tjek betalingen, før du godkender.",
+      claimed:
+        "Oplyser {{date}}, at kontingent {{year}} er betalt (medlem nr. {{n}})",
+      approve: "Godkend: betalt for {{year}}",
+      reject: "Ikke betalt",
+    },
+  },
+  fee: {
+    paid: "Dit kontingent for {{year}} er registreret som betalt.",
+    notYet:
+      "Dit kontingent for {{year}} er ikke registreret som betalt endnu. Fristen er {{date}}.",
+    overdue:
+      "Vi har ikke registreret, at dit kontingent for {{year}} er betalt. Derfor koster et løft det samme som for ikke-medlemmer.",
+    claim: "Jeg har betalt for {{year}}",
+    message: "Hvornår og hvordan har du betalt?",
+    messageHint: "F.eks. bankoverførsel den 20. februar.",
+    send: "Send til havnekontoret",
+    pending:
+      "Tak! Havnekontoret tjekker din betaling. Indtil den er godkendt, gælder de priser, du ser her.",
+    rejected:
+      "Havnekontoret kunne ikke finde din betaling. Ring til dem, eller prøv igen med flere oplysninger.",
   },
   cranes: { SMALL: "lille kran", BIG: "store kran" },
   prices: {
     title: "Priser og regler for kranløft",
     date: "{{day}}. {{month}}",
-    residents: "Hjemmehørende (betaler havneafgift)",
+    residents: "Hjemmehørende (medlemmer)",
     residentsIntro: "Gratis løft tælles pr. kalenderår.",
-    fullPortFee: "Fuld havneafgift",
-    halfPortFee: "Halv havneafgift",
+    fullFeePaid: "Fuldt kontingent betalt",
+    oneBooking: "En båd kan kun have én kommende booking ad gangen.",
     freeLifts: "{{count}} gratis løft om året",
     extraLift: "Ekstra løft",
     nonResidents: "Ikke-hjemmehørende, pr. løft",
