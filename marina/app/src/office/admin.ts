@@ -4,6 +4,7 @@ import type {
   GetCranes,
   SaveCrane,
   SaveWeightOptions,
+  SetMembershipPaidYear,
   SetUserMembership,
 } from "wasp/server/operations";
 import * as z from "zod";
@@ -147,7 +148,7 @@ export const saveCrane: SaveCrane<
 // ---------------------------------------------------------------------------
 
 const weightArgs = z.object({
-  /** Upper limits in kg; "over the last one" is added automatically. */
+  /** Upper limits in kg; nothing above the last one can be chosen. */
   weightOptionsKg: z
     .array(z.number().int().min(100).max(100_000))
     .min(1)
@@ -187,7 +188,6 @@ const membershipArgs = z.object({
   userId: z.string(),
   /** Member number to link; null removes the user's membership link. */
   memberNumber: z.string().trim().max(20).nullable(),
-  portFee: z.enum(["FULL", "HALF"]).default("FULL"),
 });
 
 /**
@@ -199,7 +199,7 @@ export const setUserMembership: SetUserMembership<
   { memberNumber: string | null }
 > = async (rawArgs, context) => {
   const admin = requireAdmin(context.user);
-  const { userId, memberNumber, portFee } = ensureArgsSchemaOrThrowHttpError(
+  const { userId, memberNumber } = ensureArgsSchemaOrThrowHttpError(
     membershipArgs,
     rawArgs,
   );
@@ -228,7 +228,7 @@ export const setUserMembership: SetUserMembership<
       if (existing) {
         await tx.membership.update({
           where: { id: existing.id },
-          data: { userId, linkedAt: new Date(), status: "ACTIVE", portFee },
+          data: { userId, linkedAt: new Date(), status: "ACTIVE" },
         });
       } else {
         await tx.membership.create({
@@ -238,8 +238,9 @@ export const setUserMembership: SetUserMembership<
             email: user.email,
             phone: user.phone,
             status: "ACTIVE",
-            portFee,
             source: "MANUAL",
+            // The office adds people who are members now, i.e. have paid.
+            paidYear: new Date().getFullYear(),
             userId,
             linkedAt: new Date(),
           },
@@ -255,15 +256,70 @@ export const setUserMembership: SetUserMembership<
         reviewedAt: new Date(),
       },
     });
+    // No longer a member: nothing to check a fee payment against.
+    if (!memberNumber)
+      await tx.feeClaim.updateMany({
+        where: { userId, status: "PENDING" },
+        data: {
+          status: "REJECTED",
+          reviewedById: admin.id,
+          reviewedAt: new Date(),
+        },
+      });
     await tx.auditLog.create({
       data: {
         actorId: admin.id,
         action: memberNumber ? "membership.set" : "membership.remove",
         entityType: "User",
         entityId: userId,
-        data: { memberNumber, portFee: memberNumber ? portFee : null },
+        data: { memberNumber },
       },
     });
     return { memberNumber };
+  });
+};
+
+const paidYearArgs = z.object({
+  userId: z.string(),
+  /** Last year the fee is paid for; null = nothing registered. */
+  paidYear: z.number().int().min(2000).max(2100).nullable(),
+});
+
+/** Register (or undo) the yearly membership fee payment. */
+export const setMembershipPaidYear: SetMembershipPaidYear<
+  z.infer<typeof paidYearArgs>,
+  void
+> = async (rawArgs, context) => {
+  const admin = requireAdmin(context.user);
+  const { userId, paidYear } = ensureArgsSchemaOrThrowHttpError(
+    paidYearArgs,
+    rawArgs,
+  );
+  await prisma.$transaction(async (tx) => {
+    const m = await tx.membership.findUnique({ where: { userId } });
+    if (!m) throw new HttpError(404, "Membership not found");
+    await tx.membership.update({ where: { id: m.id }, data: { paidYear } });
+    // Registering the payment also answers the customer's "I have paid".
+    if (paidYear !== null)
+      await tx.feeClaim.updateMany({
+        where: { userId, status: "PENDING", year: { lte: paidYear } },
+        data: {
+          status: "APPROVED",
+          reviewedById: admin.id,
+          reviewedAt: new Date(),
+        },
+      });
+    await tx.auditLog.create({
+      data: {
+        actorId: admin.id,
+        action: "membership.paid",
+        entityType: "User",
+        entityId: userId,
+        data: {
+          memberNumber: m.memberNumber,
+          paidYear: { from: m.paidYear, to: paidYear },
+        },
+      },
+    });
   });
 };

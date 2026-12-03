@@ -26,6 +26,13 @@ import {
   onAfterLogin,
   onBeforeLogin,
 } from "./loginSecurity" with { type: "ref" };
+import {
+  confirmTwoFactorSetup,
+  disableTwoFactor,
+  getTwoFactorStatus,
+  resetTwoFactor,
+  startTwoFactorSetup,
+} from "./twoFactor" with { type: "ref" };
 
 const emailAuthMethod: EmailAuthConfig = {
   fromField: {
@@ -76,4 +83,10 @@ export const authSpec: Spec = [
   query(getLoginCheck, { entities: ["LoginEvent"], auth: false }),
   action(answerLoginCheck, { entities: ["LoginEvent"], auth: false }),
   action(checkLoginApproval, { entities: ["LoginEvent"], auth: false }),
+  // Authenticator app for staff (account page; admin reset on the user page).
+  query(getTwoFactorStatus, { entities: ["TwoFactor"] }),
+  action(startTwoFactorSetup, { entities: ["TwoFactor"] }),
+  action(confirmTwoFactorSetup, { entities: ["TwoFactor", "AuditLog"] }),
+  action(disableTwoFactor, { entities: ["TwoFactor", "AuditLog"] }),
+  action(resetTwoFactor, { entities: ["User", "TwoFactor", "AuditLog"] }),
 ];

@@ -21,13 +21,14 @@ const APPROVAL_ERRORS: Record<string, string> = {
   LOGIN_APPROVAL_EMAIL_FAILED: "auth.login.approval.emailFailed",
   LOGIN_APPROVAL_NEEDS_RELOAD: "auth.login.approval.reload",
   LOGIN_APPROVAL_INVALID: "auth.login.approval.expired",
+  LOGIN_TOTP_LIMIT: "auth.login.totp.limit",
 };
 
 /** Our error code (e.g. LOGIN_APPROVAL_SENT) from a failed login, if any. */
 function loginErrorCode(err: unknown): string | null {
   const e = err as { message?: string; data?: unknown };
   const text = `${e?.message ?? ""} ${JSON.stringify(e?.data ?? null)}`;
-  return text.match(/LOGIN_APPROVAL_[A-Z_]+/)?.[0] ?? null;
+  return text.match(/LOGIN_(APPROVAL|TOTP)_[A-Z_]+/)?.[0] ?? null;
 }
 
 export function LoginPage() {
@@ -53,12 +54,19 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   // Staff login waiting for the "yes, it's me" click in the email.
   const [waitingKey, setWaitingKey] = useState<string | null>(null);
+  // Staff with an authenticator app: the code step after the password.
+  const [askCode, setAskCode] = useState(false);
+  const [code, setCode] = useState("");
 
-  const doLogin = async (browserKey: string) => {
-    // browserKey is extra data for our onBeforeLogin hook (staff approval).
-    await login({ email: email.trim(), password, browserKey } as Parameters<
-      typeof login
-    >[0]);
+  const doLogin = async (browserKey: string, totpCode?: string) => {
+    // browserKey and totpCode are extra data for our onBeforeLogin hook
+    // (staff approval by email / authenticator app).
+    await login({
+      email: email.trim(),
+      password,
+      browserKey,
+      totpCode,
+    } as Parameters<typeof login>[0]);
     try {
       sessionStorage.removeItem("accountDeleted");
     } catch {
@@ -74,11 +82,15 @@ export function LoginPage() {
     setError(null);
     const key = newBrowserKey();
     try {
-      await doLogin(key);
+      await doLogin(key, askCode ? code : undefined);
     } catch (err) {
-      const code = loginErrorCode(err);
-      if (code === "LOGIN_APPROVAL_SENT") setWaitingKey(key);
-      else if (code && APPROVAL_ERRORS[code]) setError(APPROVAL_ERRORS[code]);
+      const c = loginErrorCode(err);
+      if (c === "LOGIN_APPROVAL_SENT") setWaitingKey(key);
+      else if (c === "LOGIN_TOTP_REQUIRED") setAskCode(true);
+      else if (c === "LOGIN_TOTP_INVALID") {
+        setError("auth.login.totp.wrong");
+        setCode("");
+      } else if (c && APPROVAL_ERRORS[c]) setError(APPROVAL_ERRORS[c]);
       else setFailed(true);
       setBusy(false);
     }
@@ -118,6 +130,59 @@ export function LoginPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waitingKey]);
+
+  if (askCode) {
+    return (
+      <AuthPageLayout variant="verify" title={t("auth.login.totp.title")}>
+        <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
+          <Field
+            id="login-code"
+            label={t("auth.login.totp.label")}
+            hint={t("auth.login.totp.hint")}
+          >
+            <input
+              id="login-code"
+              className={`${bigInputClass} text-2xl tracking-widest`}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value);
+                setError(null);
+              }}
+            />
+          </Field>
+          {error && (
+            <p role="alert" className="text-destructive text-lg font-medium">
+              {t(error)}
+            </p>
+          )}
+          <Button
+            type="submit"
+            size="lg"
+            className="h-14 text-lg"
+            disabled={busy || code.trim().length < 6}
+          >
+            {t("auth.login.submit")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="h-14 text-lg"
+            onClick={() => {
+              setAskCode(false);
+              setCode("");
+              setError(null);
+            }}
+          >
+            {t("auth.login.approval.cancel")}
+          </Button>
+        </form>
+      </AuthPageLayout>
+    );
+  }
 
   if (waitingKey) {
     return (

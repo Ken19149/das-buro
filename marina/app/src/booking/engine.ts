@@ -197,8 +197,8 @@ export function availability(args: {
 
 // --- Pricing -----------------------------------------------------------------
 // From the marina's tariff sheet: residents ("hjemmehørende", i.e. members who
-// pay the port fee) get a number of free lifts per calendar year depending on
-// full or half port fee; further lifts cost the resident extra-lift price.
+// have paid the membership fee) get a number of free lifts per calendar year;
+// further lifts cost the resident extra-lift price.
 // Non-residents pay the crane's own price. All numbers live in Settings/Crane.
 
 /** A lifting season, repeating every year. Inclusive; may wrap the new year. */
@@ -223,43 +223,71 @@ export function seasonTypeFor(
   return inside ? "MAIN" : "OFF";
 }
 
+/**
+ * Yearly membership fee check (Settings.membershipFeeCheck): a membership not
+ * paid for a year stops counting for dates in that year from the day after the
+ * year's due date (paying on the due date is in time). `today` decides.
+ */
+export type FeeRule = { dueMonth: number; dueDay: number; today: DateKey };
+
 export type Membership = {
   status: "ACTIVE" | "INACTIVE";
   validUntil: DateKey | null;
-  portFee: "FULL" | "HALF";
+  /** Last year the fee is registered as paid. */
+  paidYear?: number | null;
+  /** null/absent = no fee check. */
+  feeRule?: FeeRule | null;
 };
 
-/** Member on that date: active membership, valid through the booking date. */
+/** The year's fee due date as a DateKey (29 Feb → 28 Feb in common years). */
+export function feeDueDate(
+  year: number,
+  rule: Pick<FeeRule, "dueMonth" | "dueDay">,
+) {
+  const lastDay = new Date(Date.UTC(year, rule.dueMonth, 0)).getUTCDate();
+  const day = Math.min(rule.dueDay, lastDay);
+  return `${year}-${String(rule.dueMonth).padStart(2, "0")}-${String(
+    day,
+  ).padStart(2, "0")}` as DateKey;
+}
+
+/**
+ * The year whose unpaid fee stops the membership counting on `date`, or null
+ * when the fee isn't what's in the way (paid, still time to pay, no check).
+ */
+export function unpaidFeeYear(
+  date: DateKey,
+  membership: Pick<Membership, "paidYear" | "feeRule">,
+): number | null {
+  const rule = membership.feeRule;
+  if (!rule) return null;
+  const year = Number(date.slice(0, 4));
+  if ((membership.paidYear ?? 0) >= year) return null;
+  return rule.today <= feeDueDate(year, rule) ? null : year;
+}
+
+/** Member on that date: active, valid through the date, and fee paid in time. */
 export function isMemberOn(
   date: DateKey,
-  membership: {
-    status: "ACTIVE" | "INACTIVE";
-    validUntil: DateKey | null;
-  } | null,
+  membership: Pick<
+    Membership,
+    "status" | "validUntil" | "paidYear" | "feeRule"
+  > | null,
 ): boolean {
   return (
     !!membership &&
     membership.status === "ACTIVE" &&
-    (membership.validUntil === null || date <= membership.validUntil)
+    (membership.validUntil === null || date <= membership.validUntil) &&
+    unpaidFeeYear(date, membership) === null
   );
 }
 
 export type PricingRules = {
   residentExtraLiftOre: number;
-  freeLiftsFullPortFee: number;
-  freeLiftsHalfPortFee: number;
+  freeLiftsPerYear: number;
   freeLiftsInOffSeason: boolean;
   seasons: SeasonInput[];
 };
-
-export function freeLiftsPerYear(
-  portFee: "FULL" | "HALF",
-  rules: Pick<PricingRules, "freeLiftsFullPortFee" | "freeLiftsHalfPortFee">,
-): number {
-  return portFee === "FULL"
-    ? rules.freeLiftsFullPortFee
-    : rules.freeLiftsHalfPortFee;
-}
 
 export type Quote = {
   seasonType: "MAIN" | "OFF";
@@ -289,10 +317,9 @@ export function quote(args: {
       freeLift: false,
     };
   }
-  const allowance = freeLiftsPerYear(args.membership.portFee, args.rules);
   const free =
     (seasonType === "MAIN" || args.rules.freeLiftsInOffSeason) &&
-    args.freeLiftsUsed < allowance;
+    args.freeLiftsUsed < args.rules.freeLiftsPerYear;
   return {
     seasonType,
     customerType: "MEMBER",

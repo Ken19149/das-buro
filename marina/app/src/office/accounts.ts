@@ -98,6 +98,14 @@ async function deactivateUser(
         reviewedAt: new Date(),
       },
     });
+    await tx.feeClaim.updateMany({
+      where: { userId, status: "PENDING" },
+      data: {
+        status: "REJECTED",
+        reviewedById: actorId,
+        reviewedAt: new Date(),
+      },
+    });
     await tx.user.update({
       where: { id: userId },
       data: { deletedAt: new Date(), email: null, role: "CUSTOMER" },

@@ -35,13 +35,16 @@ function PricingForm({ data }: { data: PricingData }) {
   const { t } = useTranslation();
   const [f, setF] = useState({
     residentExtraLift: oreToKr(data.residentExtraLiftOre),
-    freeFull: String(data.freeLiftsFullPortFee),
-    freeHalf: String(data.freeLiftsHalfPortFee),
+    freeLifts: String(data.freeLiftsPerYear),
+    oneBooking: data.oneBookingPerBoat,
     freeOff: data.freeLiftsInOffSeason,
     noShowFee: oreToKr(data.noShowFeeOre),
     deadline: String(data.changeDeadlineHours),
     horizon: String(data.bookingHorizonDays),
     refundPolicy: data.refundPolicy,
+    feeCheck: data.membershipFeeCheck,
+    feeMonth: data.membershipFeeDueMonth,
+    feeDay: data.membershipFeeDueDay,
     phone: data.contactPhone ?? "",
     email: data.contactEmail ?? "",
     address: data.contactAddress ?? "",
@@ -66,8 +69,7 @@ function PricingForm({ data }: { data: PricingData }) {
     const nums = {
       residentExtraLiftOre: krToOre(f.residentExtraLift),
       noShowFeeOre: krToOre(f.noShowFee),
-      freeLiftsFullPortFee: Number(f.freeFull),
-      freeLiftsHalfPortFee: Number(f.freeHalf),
+      freeLiftsPerYear: Number(f.freeLifts),
       changeDeadlineHours: Number(f.deadline),
       bookingHorizonDays: Number(f.horizon),
     };
@@ -88,7 +90,11 @@ function PricingForm({ data }: { data: PricingData }) {
       await savePricing({
         ...nums,
         freeLiftsInOffSeason: f.freeOff,
+        oneBookingPerBoat: f.oneBooking,
         refundPolicy: f.refundPolicy,
+        membershipFeeCheck: f.feeCheck,
+        membershipFeeDueMonth: f.feeMonth,
+        membershipFeeDueDay: f.feeDay,
         contactPhone: f.phone || null,
         contactEmail: f.email || null,
         contactAddress: f.address || null,
@@ -131,14 +137,9 @@ function PricingForm({ data }: { data: PricingData }) {
         hint={t("office.prices.residentsHint")}
       >
         <NumberField
-          label={t("office.prices.freeFull")}
-          value={f.freeFull}
-          onChange={(v) => set("freeFull", v)}
-        />
-        <NumberField
-          label={t("office.prices.freeHalf")}
-          value={f.freeHalf}
-          onChange={(v) => set("freeHalf", v)}
+          label={t("office.prices.freeLifts")}
+          value={f.freeLifts}
+          onChange={(v) => set("freeLifts", v)}
         />
         <Money
           label={t("office.prices.extraLift")}
@@ -154,6 +155,50 @@ function PricingForm({ data }: { data: PricingData }) {
           />
           {t("office.prices.freeOff")}
         </label>
+      </Section>
+
+      <Section
+        title={t("office.prices.fee.title")}
+        hint={t("office.prices.fee.hint")}
+      >
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-lg">
+          <input
+            type="checkbox"
+            className="size-6"
+            checked={f.feeCheck}
+            onChange={(e) => set("feeCheck", e.target.checked)}
+          />
+          {t("office.prices.fee.check")}
+        </label>
+        {f.feeCheck && (
+          <div className="flex flex-wrap items-center gap-3 text-lg">
+            <span className="font-medium">{t("office.prices.fee.dueBy")}</span>
+            <select
+              aria-label={t("office.prices.fromDay")}
+              className={cn(inputClass, "min-w-20 pr-9 pl-3")}
+              value={f.feeDay}
+              onChange={(e) => set("feeDay", Number(e.target.value))}
+            >
+              {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>
+                  {n}.
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("office.prices.fromMonth")}
+              className={cn(inputClass, "min-w-20 pr-9 pl-3")}
+              value={f.feeMonth}
+              onChange={(e) => set("feeMonth", Number(e.target.value))}
+            >
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>
+                  {t(`office.prices.months.${n}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </Section>
 
       <Section
@@ -206,6 +251,15 @@ function PricingForm({ data }: { data: PricingData }) {
           value={f.horizon}
           onChange={(v) => set("horizon", v)}
         />
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-lg">
+          <input
+            type="checkbox"
+            className="size-6"
+            checked={f.oneBooking}
+            onChange={(e) => set("oneBooking", e.target.checked)}
+          />
+          {t("office.prices.oneBooking")}
+        </label>
         <label className="flex flex-col gap-1 text-lg">
           <span className="font-medium">{t("office.prices.refundPolicy")}</span>
           <select

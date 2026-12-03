@@ -6,6 +6,7 @@ import {
   createBoat,
   deleteMyAccount,
   getMyProfile,
+  getPriceInfo,
   updateBoat,
   updateProfile,
   useQuery,
@@ -20,7 +21,10 @@ import {
   profileSchema,
   withoutError,
 } from "../onboarding/schemas";
-import { boatTypeText, cradleText } from "../boats/boatText";
+import { boatTypeText, cradleText, weightText } from "../boats/boatText";
+import { FeeNotice } from "../membership/FeeNotice";
+import { weightOptions } from "../shared/cranes";
+import { TwoFactorSection } from "./TwoFactorSection";
 
 /** /account — the customer's own details, membership and boats (editable). */
 export function AccountPage() {
@@ -85,6 +89,8 @@ export function AccountPage() {
           </Button>
         )}
       </section>
+
+      {profile.selfDelete === "STAFF" && <TwoFactorSection />}
 
       {profile.selfDelete !== "STAFF" && (
         <DeleteAccountSection profile={profile} />
@@ -304,6 +310,11 @@ function DetailsSection({ profile }: { profile: MyProfile }) {
           />
         </dl>
       )}
+      {profile.fee && !editing && (
+        <div className="mt-4">
+          <FeeNotice fee={profile.fee} />
+        </div>
+      )}
     </section>
   );
 }
@@ -317,7 +328,9 @@ export function BoatItem({
   forUserId?: string;
 }) {
   const { t, i18n } = useTranslation();
+  const { data: priceInfo } = useQuery(getPriceInfo);
   const locale = i18n.language === "da" ? "da-DK" : "en-GB";
+  const metres = (cm: number) => `${(cm / 100).toLocaleString(locale)} m`;
   const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -369,30 +382,48 @@ export function BoatItem({
 
   return (
     <li className="border-border rounded-md border p-4 text-lg">
-      <div className="font-semibold">{b.name}</div>
-      <div className="text-muted-foreground">
-        {boatTypeText(b, t)} · {(b.lengthCm / 100).toLocaleString(locale)} m ·{" "}
-        {b.widthCm !== null &&
-          `${t("account.widthShort")} ${(b.widthCm / 100).toLocaleString(
-            locale,
-          )} m · `}
-        {b.weightIsEstimate ? "≤ " : ""}
-        {(b.weightKg / 1000).toLocaleString(locale)} t
-        {b.registrationNumber && ` · ${b.registrationNumber}`}
-      </div>
-      {cradleText(b, t) && (
-        <div className="text-muted-foreground">{cradleText(b, t)}</div>
+      <div className="text-xl font-semibold">{b.name}</div>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        {(
+          [
+            [t("boatForm.model"), b.model],
+            [t("boatForm.type"), boatTypeText(b, t)],
+            [t("account.length"), metres(b.lengthCm)],
+            [t("account.width"), b.widthCm === null ? null : metres(b.widthCm)],
+            [
+              t("boatForm.weight"),
+              weightText(
+                b,
+                weightOptions(priceInfo?.weightOptionsKg ?? []),
+                t,
+                i18n.language,
+              ),
+            ],
+            [t("boatForm.cradle"), cradleText(b, t)],
+            [t("boatForm.registrationNumber"), b.registrationNumber],
+            [t("account.craneLabel"), b.crane?.name ?? null],
+          ] as const
+        ).map(
+          ([label, value]) =>
+            value && (
+              <div key={label} className="contents">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="min-w-0 break-words">{value}</dd>
+              </div>
+            ),
+        )}
+      </dl>
+      {!b.model && (
+        <p className="mt-2 rounded-md bg-blue-50 p-3 text-blue-950">
+          {t("account.needsModel")}
+        </p>
       )}
       {b.needsWidth ? (
         <p className="mt-2 rounded-md bg-blue-50 p-3 font-medium text-blue-950">
           {t("account.needsWidth")}
         </p>
       ) : (
-        <div className="mt-1">
-          {b.crane
-            ? t("account.crane", { crane: b.crane.name })
-            : t("account.noCrane")}
-        </div>
+        !b.crane && <p className="mt-2">{t("account.noCrane")}</p>
       )}
       {errorKey && (
         <p role="alert" className="text-destructive mt-2 text-base">
@@ -476,9 +507,7 @@ function Row({ label, value }: { label: string; value: string | null }) {
 function membershipText(p: MyProfile, t: TFunction) {
   if (p.membership) {
     return p.membership.status === "ACTIVE"
-      ? `${t("account.memberNo", {
-          memberNumber: p.membership.memberNumber,
-        })} · ${t(`account.portFee.${p.membership.portFee}`)}`
+      ? t("account.memberNo", { memberNumber: p.membership.memberNumber })
       : t("account.memberInactive", {
           memberNumber: p.membership.memberNumber,
         });

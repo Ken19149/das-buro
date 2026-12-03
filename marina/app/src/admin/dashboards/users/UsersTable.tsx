@@ -4,7 +4,9 @@ import { useAuth } from "wasp/client/auth";
 import { Link } from "react-router";
 import {
   getPaginatedUsers,
+  getPriceInfo,
   removeUser,
+  setMembershipPaidYear,
   setUserMembership,
   updateUserRole,
   useQuery,
@@ -18,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../../client/components/ui/select";
+import { cn } from "../../../client/utils";
 import { useDebounce } from "../../../client/hooks/useDebounce";
 import { LoadingSpinner } from "../../layout/LoadingSpinner";
 
@@ -115,12 +118,7 @@ export function UsersTable() {
                 ) : (
                   <>
                     <span>{t(`office.users.roles.${u.role}`)}</span>
-                    {u.membership && (
-                      <span>
-                        {u.membership.memberNumber} ·{" "}
-                        {t(`office.portFee.${u.membership.portFee}`)}
-                      </span>
-                    )}
+                    {u.membership && <span>{u.membership.memberNumber}</span>}
                     {u._count.bookings > 0 && (
                       <span className="font-semibold text-blue-800">
                         {t("office.users.noShows")}: {u._count.bookings}
@@ -175,8 +173,8 @@ export function UsersTable() {
                     <MembershipCell
                       userId={u.id}
                       memberNumber={u.membership?.memberNumber ?? null}
-                      portFee={u.membership?.portFee ?? "FULL"}
                       inactive={u.membership?.status === "INACTIVE"}
+                      paidYear={u.membership?.paidYear ?? null}
                     />
                   ) : (
                     "—"
@@ -274,7 +272,13 @@ export function UsersTable() {
   );
 }
 
-export function RemoveUserButton({ userId, name }: { userId: string; name: string }) {
+export function RemoveUserButton({
+  userId,
+  name,
+}: {
+  userId: string;
+  name: string;
+}) {
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -340,18 +344,17 @@ export function RemoveUserButton({ userId, name }: { userId: string; name: strin
 export function MembershipCell({
   userId,
   memberNumber,
-  portFee: initialPortFee,
   inactive,
+  paidYear,
 }: {
   userId: string;
   memberNumber: string | null;
-  portFee: "FULL" | "HALF";
   inactive: boolean;
+  paidYear: number | null;
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(memberNumber ?? "");
-  const [portFee, setPortFee] = useState(initialPortFee);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
@@ -359,7 +362,7 @@ export function MembershipCell({
     setBusy(true);
     setErrorKey(null);
     try {
-      await setUserMembership({ userId, memberNumber: next, portFee });
+      await setUserMembership({ userId, memberNumber: next });
       setEditing(false);
     } catch (err) {
       const code =
@@ -382,9 +385,12 @@ export function MembershipCell({
           {memberNumber
             ? `${memberNumber}${
                 inactive ? ` (${t("office.users.inactive")})` : ""
-              } · ${t(`office.portFee.${initialPortFee}`)}`
+              }`
             : "—"}
         </span>
+        {memberNumber && !inactive && (
+          <FeeStatus userId={userId} paidYear={paidYear} />
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -408,15 +414,6 @@ export function MembershipCell({
         onChange={(e) => setValue(e.target.value)}
         autoFocus
       />
-      <select
-        aria-label={t("office.members.portFee")}
-        className="border-input bg-background h-10 rounded-md border px-2 text-base"
-        value={portFee}
-        onChange={(e) => setPortFee(e.target.value as "FULL" | "HALF")}
-      >
-        <option value="FULL">{t("office.portFee.FULL")}</option>
-        <option value="HALF">{t("office.portFee.HALF")}</option>
-      </select>
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
@@ -448,5 +445,99 @@ export function MembershipCell({
       </div>
       {errorKey && <p className="text-destructive text-sm">{t(errorKey)}</p>}
     </div>
+  );
+}
+
+/**
+ * Yearly membership fee: "Betalt 2027" or "Ikke betalt for 2027", with a
+ * button to register the payment (and undo a mistaken one).
+ */
+function FeeStatus({
+  userId,
+  paidYear,
+}: {
+  userId: string;
+  paidYear: number | null;
+}) {
+  const { t, i18n } = useTranslation();
+  const { data: info } = useQuery(getPriceInfo);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (!info?.membershipFeeCheck) return null;
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const due = new Date(
+    year,
+    info.membershipFeeDueMonth - 1,
+    info.membershipFeeDueDay,
+  );
+  // Paying on the due date itself is in time.
+  const pastDue =
+    now >= new Date(due.getFullYear(), due.getMonth(), due.getDate() + 1);
+  const paid = (paidYear ?? 0) >= year;
+  // Next year to register: this year, or next year once this one is paid.
+  const next = paid ? Math.max(paidYear!, year) + 1 : year;
+  const dueText = due.toLocaleDateString(
+    i18n.language === "en" ? "en-GB" : "da-DK",
+    { day: "numeric", month: "long" },
+  );
+
+  const save = async (value: number | null) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await setMembershipPaidYear({ userId, paidYear: value });
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span
+        className={cn(
+          "rounded-md px-2 py-0.5 text-sm font-semibold",
+          paid
+            ? "bg-green-100 text-green-900"
+            : pastDue
+              ? "bg-red-100 text-red-900"
+              : "bg-blue-100 text-blue-900",
+        )}
+      >
+        {paid
+          ? t("office.users.fee.paid", { year: paidYear })
+          : pastDue
+            ? t("office.users.fee.unpaid", { year })
+            : t("office.users.fee.notYet", { year, date: dueText })}
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-9"
+        disabled={busy}
+        onClick={() => save(next)}
+      >
+        {t("office.users.fee.markPaid", { year: next })}
+      </Button>
+      {paidYear !== null && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground h-9"
+          disabled={busy}
+          onClick={() => save(paidYear - 1)}
+        >
+          {t("office.users.fee.undo", { year: paidYear })}
+        </Button>
+      )}
+      {failed && (
+        <span className="text-destructive text-sm">
+          {t("common.somethingWentWrong")}
+        </span>
+      )}
+    </span>
   );
 }

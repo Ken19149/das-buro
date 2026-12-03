@@ -27,7 +27,9 @@ export const bookingSpec: Spec = [
   // Public: prices and rules, generated from the admin's settings.
   route("PricesRoute", "/prices", page(PricesPage)),
 
-  query(getAvailability, { entities: [...BOOKING_ENTITIES] }),
+  query(getAvailability, {
+    entities: [...BOOKING_ENTITIES, "Membership", "Settings"],
+  }),
   query(getMyBookings, { entities: [...BOOKING_ENTITIES] }),
   action(createBooking, { entities: [...BOOKING_ENTITIES] }),
   action(cancelBooking, { entities: [...BOOKING_ENTITIES] }),

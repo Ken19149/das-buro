@@ -15,16 +15,23 @@ import { Breadcrumb } from "../admin/layout/Breadcrumb";
 import { BoatForm } from "../boats/BoatForm";
 import { DayRow } from "../booking/BookPage";
 import type { Period } from "../booking/engine";
-import { bookingErrorKey, formatDay, formatKroner } from "../booking/format";
+import { MonthCalendar } from "../booking/MonthCalendar";
+import {
+  bookingErrorText,
+  existingBookingParams,
+  formatDay,
+  formatKroner,
+  formatMinutes,
+} from "../booking/format";
 import { addDays, type DateKey } from "../booking/time";
 import { bigInputClass, ChoiceButton, Field } from "../client/components/Field";
 import { Button } from "../client/components/ui/button";
 import { useDebounce } from "../client/hooks/useDebounce";
 import { fieldErrors, phoneSchema, withoutError } from "../onboarding/schemas";
-import type { CustomerResult } from "./operations";
+import type { CustomerResult, StaffBookingDone } from "./operations";
 import * as z from "zod";
 
-type Done = { when: string; name: string; date: DateKey };
+type Done = StaffBookingDone;
 
 /** /admin/book — book a crane time on behalf of a customer (phone bookings). */
 export function StaffBookPage({ user }: { user: AuthUser }) {
@@ -44,23 +51,7 @@ export function StaffBookPage({ user }: { user: AuthUser }) {
       <Breadcrumb pageName={t("office.book.title")} />
       <div className="max-w-2xl">
         {done ? (
-          <div className="flex flex-col gap-4">
-            <p className="rounded-md border-2 border-green-600 bg-green-50 p-4 text-lg font-medium text-green-900">
-              ✓ {t("office.book.done", { when: done.when, name: done.name })}
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Button size="lg" className="h-14 text-lg" onClick={reset}>
-                {t("office.book.bookAnother")}
-              </Button>
-              <Link
-                to={routes.AdminRoute.build({ search: { date: done.date } })}
-              >
-                <Button size="lg" variant="outline" className="h-14 text-lg">
-                  {t("office.book.seeDay")}
-                </Button>
-              </Link>
-            </div>
-          </div>
+          <BookedSummary done={done} onAnother={reset} />
         ) : !customer ? (
           <CustomerStep
             onPick={(c) => {
@@ -113,6 +104,88 @@ export function StaffBookPage({ user }: { user: AuthUser }) {
         )}
       </div>
     </DefaultLayout>
+  );
+}
+
+/** Shown right after booking: everything to tell the customer on the phone. */
+function BookedSummary({
+  done,
+  onAnother,
+}: {
+  done: Done;
+  onAnother: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const rows: Array<[string, string]> = [
+    [
+      t("office.book.customer"),
+      `${done.customerName}${
+        done.customerPhone ? ` · ${done.customerPhone}` : ""
+      }`,
+    ],
+    [t("booking.confirm.date"), formatDay(done.date, lang)],
+  ];
+  if (done.startMinutes !== null)
+    rows.push(
+      done.timeIsFinal
+        ? [t("office.book.doneTime"), `kl. ${formatMinutes(done.startMinutes)}`]
+        : [
+            t("booking.confirm.expected"),
+            t("booking.confirm.expectedValue", {
+              time: formatMinutes(done.startMinutes),
+            }),
+          ],
+    );
+  rows.push(
+    [t("booking.confirm.boat"), done.boatName],
+    [t("booking.confirm.crane"), done.craneName],
+    [
+      t("booking.confirm.price"),
+      done.priceOre > 0
+        ? t("office.book.donePrice", {
+            amount: formatKroner(done.priceOre, lang),
+          })
+        : t("office.book.free"),
+    ],
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      <div
+        role="status"
+        className="rounded-md border-2 border-green-600 bg-green-50 p-4 text-green-950"
+      >
+        <p className="mb-3 text-xl font-semibold">
+          ✓ {t("office.book.doneTitle")}
+        </p>
+        <dl className="grid gap-x-4 gap-y-2 text-lg sm:grid-cols-[auto_1fr]">
+          {rows.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="font-semibold">{label}</dt>
+              <dd className="mb-2 sm:mb-0">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-base">
+          {done.emailedTo
+            ? t("office.book.doneEmailed", { email: done.emailedTo })
+            : t("office.book.doneNoEmail")}
+        </p>
+        {!done.timeIsFinal && (
+          <p className="mt-2 text-base">{t("office.book.doneMayMove")}</p>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <Button size="lg" className="h-14 text-lg" onClick={onAnother}>
+          {t("office.book.bookAnother")}
+        </Button>
+        <Link to={routes.AdminRoute.build({ search: { date: done.date } })}>
+          <Button size="lg" variant="outline" className="h-14 text-lg">
+            {t("office.book.seeDay")}
+          </Button>
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -368,19 +441,22 @@ function DayStep({
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [fromDate, setFromDate] = useState<DateKey | null>(null);
+  const [view, setView] = useState<"calendar" | "list">("calendar");
   const [selected, setSelected] = useState<{
     date: DateKey;
     period: Period;
   } | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [errorText, setErrorText] = useState<string | null>(null);
   const availability = useQuery(getAvailability, {
     boatId,
     fromDate: fromDate ?? "1970-01-01",
     days: 14,
   });
   const data = availability.data;
+  const existing = data?.existingBooking ?? null;
+  const canPick = !!data?.crane && !existing;
 
   if (selected && data) {
     const day = data.days.find((d) => d.date === selected.date);
@@ -410,9 +486,9 @@ function DayStep({
             onChange={(e) => setNote(e.target.value)}
           />
         </Field>
-        {errorKey && (
+        {errorText && (
           <p role="alert" className="text-destructive text-lg">
-            {t(errorKey)}
+            {errorText}
           </p>
         )}
         <Button
@@ -421,17 +497,17 @@ function DayStep({
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            setErrorKey(null);
+            setErrorText(null);
             try {
-              await staffCreateBooking({
+              const res = await staffCreateBooking({
                 customerId: customer.id,
                 boatId,
                 ...selected,
                 staffNote: note || undefined,
               });
-              onDone({ when, name: customer.name, date: selected.date });
+              onDone(res);
             } catch (err) {
-              setErrorKey(bookingErrorKey(err));
+              setErrorText(bookingErrorText(err, t, lang));
               setSelected(null);
               void availability.refetch();
             } finally {
@@ -450,24 +526,72 @@ function DayStep({
       <h2 className="mb-4 text-xl font-semibold">
         {t("office.book.chooseDay")}
       </h2>
-      {errorKey && (
+      {errorText && (
         <p role="alert" className="text-destructive mb-4 text-lg">
-          {t(errorKey)}
+          {errorText}
         </p>
       )}
       {!data && <p className="text-lg">{t("common.loading")}</p>}
       {data && !data.crane && <p className="text-lg">{t("booking.noCrane")}</p>}
-      <ul className="flex flex-col gap-4">
-        {data?.days.map((day) => (
-          <DayRow
-            key={day.date}
-            day={day}
-            isCurrent={() => false}
-            onPick={(period) => setSelected({ date: day.date, period })}
-          />
-        ))}
-      </ul>
-      {data && (
+      {existing && (
+        <div className="mb-4 rounded-md border-2 border-blue-700 bg-blue-50 p-4 text-lg text-blue-950">
+          <p className="mb-3 font-medium">
+            {t(
+              "office.book.existing",
+              existingBookingParams(existing, t, lang),
+            )}
+          </p>
+          <Link
+            to={routes.AdminRoute.build({ search: { date: existing.date } })}
+          >
+            <Button size="lg" className="h-14 text-lg">
+              {t("office.book.seeDay")}
+            </Button>
+          </Link>
+        </div>
+      )}
+      {canPick && (
+        <div
+          role="radiogroup"
+          aria-label={t("booking.calendar.view")}
+          className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3"
+        >
+          <ChoiceButton
+            selected={view === "calendar"}
+            onClick={() => setView("calendar")}
+          >
+            {t("booking.calendar.month")}
+          </ChoiceButton>
+          <ChoiceButton
+            selected={view === "list"}
+            onClick={() => setView("list")}
+          >
+            {t("booking.calendar.list")}
+          </ChoiceButton>
+        </div>
+      )}
+      {view === "calendar" && canPick && data && (
+        <MonthCalendar
+          boatId={boatId}
+          today={data.today}
+          horizonEnd={data.horizonEnd}
+          isCurrent={() => false}
+          onPick={(date, period) => setSelected({ date, period })}
+        />
+      )}
+      {view === "list" && canPick && (
+        <ul className="flex flex-col gap-4">
+          {data?.days.map((day) => (
+            <DayRow
+              key={day.date}
+              day={day}
+              isCurrent={() => false}
+              onPick={(period) => setSelected({ date: day.date, period })}
+            />
+          ))}
+        </ul>
+      )}
+      {data && canPick && view === "list" && (
         <div className="mt-6 flex gap-3">
           {(fromDate ?? data.today) > data.today && (
             <Button

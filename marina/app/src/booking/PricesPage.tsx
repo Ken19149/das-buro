@@ -30,16 +30,8 @@ export function PricesPage() {
             </p>
             <dl className="divide-border border-border divide-y rounded-md border">
               <Row
-                label={t("prices.fullPortFee")}
-                value={t("prices.freeLifts", {
-                  count: data.freeLiftsFullPortFee,
-                })}
-              />
-              <Row
-                label={t("prices.halfPortFee")}
-                value={t("prices.freeLifts", {
-                  count: data.freeLiftsHalfPortFee,
-                })}
+                label={t("prices.fullFeePaid")}
+                value={t("prices.freeLifts", { count: data.freeLiftsPerYear })}
               />
               <Row
                 label={t("prices.extraLift")}
@@ -98,6 +90,7 @@ export function PricesPage() {
               <li>
                 {t("prices.deadline", { hours: data.changeDeadlineHours })}
               </li>
+              {data.oneBookingPerBoat && <li>{t("prices.oneBooking")}</li>}
               <li>{t(`prices.refund.${data.refundPolicy}`)}</li>
               <li>{t("prices.noShow", { amount: kr(data.noShowFeeOre) })}</li>
             </ul>

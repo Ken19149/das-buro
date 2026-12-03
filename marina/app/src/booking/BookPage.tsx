@@ -10,12 +10,14 @@ import {
   startCheckout,
   useQuery,
 } from "wasp/client/operations";
+import { FeeNotice } from "../membership/FeeNotice";
 import { ChoiceButton } from "../client/components/Field";
 import { Button } from "../client/components/ui/button";
 import { cn } from "../client/utils";
 import type { Availability, Period } from "./engine";
 import {
-  bookingErrorKey,
+  bookingErrorText,
+  existingBookingParams,
   formatDay,
   formatInstant,
   formatKroner,
@@ -55,8 +57,9 @@ export function BookPage() {
   const [fromDate, setFromDate] = useState<DateKey | null>(null);
   const [selected, setSelected] = useState<Chosen | null>(null);
   // "list" = the next days; "calendar" = month view for booking far ahead.
-  const [view, setView] = useState<"list" | "calendar">("list");
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  // The marina wants the month calendar first (people plan months ahead).
+  const [view, setView] = useState<"list" | "calendar">("calendar");
+  const [errorText, setErrorText] = useState<string | null>(null);
 
   // Default boat: the one being moved, or the first boat.
   useEffect(() => {
@@ -76,6 +79,10 @@ export function BookPage() {
   );
   const today = availability.data?.today;
   const start = fromDate ?? today;
+  // One upcoming booking per boat: show it instead of letting people pick a
+  // day first. Moving that booking is always possible.
+  const existing = changeId ? null : availability.data?.existingBooking ?? null;
+  const canPick = !!availability.data?.crane && !existing;
 
   if (!profile)
     return (
@@ -98,7 +105,7 @@ export function BookPage() {
           mode={changeId ? "move" : "new"}
           onBack={() => setSelected(null)}
           onSubmit={async (note) => {
-            setErrorKey(null);
+            setErrorText(null);
             try {
               if (changeId) {
                 await changeBooking({ bookingId: changeId, ...selection });
@@ -120,7 +127,7 @@ export function BookPage() {
               });
               window.location.assign(url);
             } catch (err) {
-              setErrorKey(bookingErrorKey(err));
+              setErrorText(bookingErrorText(err, t, lang));
               setSelected(null);
               void availability.refetch();
               throw err;
@@ -143,12 +150,12 @@ export function BookPage() {
           })}
         </p>
       )}
-      {errorKey && (
+      {errorText && (
         <p
           role="alert"
           className="border-destructive text-destructive mb-6 rounded-md border-2 p-4 text-lg font-medium"
         >
-          {t(errorKey)}
+          {errorText}
         </p>
       )}
 
@@ -207,6 +214,23 @@ export function BookPage() {
               {t("booking.noCrane")}
             </p>
           )}
+        {existing && (
+          <div className="mb-4 rounded-md border-2 border-blue-700 bg-blue-50 p-4 text-lg text-blue-950">
+            <p className="mb-3 font-medium">
+              {t("booking.existing", existingBookingParams(existing, t, lang))}
+            </p>
+            <Link to="/bookings">
+              <Button size="lg" className="h-14 text-lg">
+                {t("booking.toMyBookings")}
+              </Button>
+            </Link>
+          </div>
+        )}
+        {availability.data?.unpaidFeeYear && profile.fee?.overdue && (
+          <div className="mb-3">
+            <FeeNotice fee={profile.fee} />
+          </div>
+        )}
         {availability.data?.freeLifts?.map((f) => (
           <p
             key={f.year}
@@ -220,41 +244,45 @@ export function BookPage() {
           </p>
         ))}
 
-        {availability.data?.crane && today && boatId && (
+        {canPick && today && boatId && (
           <div
             role="radiogroup"
             aria-label={t("booking.calendar.view")}
             className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3"
           >
             <ChoiceButton
-              selected={view === "list"}
-              onClick={() => setView("list")}
-            >
-              {t("booking.calendar.list")}
-            </ChoiceButton>
-            <ChoiceButton
               selected={view === "calendar"}
               onClick={() => setView("calendar")}
             >
               {t("booking.calendar.month")}
             </ChoiceButton>
+            <ChoiceButton
+              selected={view === "list"}
+              onClick={() => setView("list")}
+            >
+              {t("booking.calendar.list")}
+            </ChoiceButton>
           </div>
         )}
 
-        {view === "calendar" && availability.data?.crane && today && boatId && (
-          <MonthCalendar
-            key={boatId}
-            boatId={boatId}
-            today={today}
-            horizonEnd={availability.data.horizonEnd}
-            isCurrent={(date, p) =>
-              changing?.date === date && changing.period === p
-            }
-            onPick={(date, period, day) => setSelected({ date, period, day })}
-          />
-        )}
+        {view === "calendar" &&
+          canPick &&
+          availability.data &&
+          today &&
+          boatId && (
+            <MonthCalendar
+              key={boatId}
+              boatId={boatId}
+              today={today}
+              horizonEnd={availability.data.horizonEnd}
+              isCurrent={(date, p) =>
+                changing?.date === date && changing.period === p
+              }
+              onPick={(date, period, day) => setSelected({ date, period, day })}
+            />
+          )}
 
-        {view === "list" && (
+        {view === "list" && canPick && (
           <ul className="flex flex-col gap-4">
             {availability.data?.days.map((day) => (
               <DayRow
@@ -271,7 +299,7 @@ export function BookPage() {
           </ul>
         )}
 
-        {view === "list" && start && today && availability.data?.crane && (
+        {view === "list" && start && today && canPick && (
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             {start > today && (
               <Button

@@ -264,8 +264,8 @@
     --success-foreground: 0 0% 98%;
     --warning: 215 52% 38%;
     --warning-foreground: 0 0% 98%;
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
+    --border: 215 14% 66%;
+    --input: 215 16% 46%;
     --ring: 0 0% 3.9%;
     --radius: 0.5rem;
   }
@@ -297,8 +297,8 @@
     --success-foreground: 0 0% 98%;
     --warning: 214 42% 57%;
     --warning-foreground: 0 0% 98%;
-    --border: 0 0% 14.9%;
-    --input: 0 0% 14.9%;
+    --border: 215 12% 36%;
+    --input: 215 12% 55%;
     --ring: 0 0% 83.1%;
   }
 }

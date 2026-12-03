@@ -42,7 +42,7 @@ export async function seedDevData(prisma: PrismaClient) {
   });
 
   // --- Cranes (website + tariff 2026) ---------------------------------------
-  // Yellow: < 8 t and max 3.75 m wide. Red: < 20 t and max 4.65 m wide.
+  // Yellow: < 8 t and max 3.75 m wide. Red: up to 35 t and max 4.65 m wide.
   const small = await prisma.crane.create({
     data: {
       name: "Gul kran",
@@ -55,7 +55,7 @@ export async function seedDevData(prisma: PrismaClient) {
   const big = await prisma.crane.create({
     data: {
       name: "Rød kran",
-      maxBoatWeightKg: 20000,
+      maxBoatWeightKg: 35000,
       maxBoatWidthCm: 465,
       nonResidentPriceOre: 300000,
       sortOrder: 2,
@@ -160,20 +160,21 @@ export async function seedDevData(prisma: PrismaClient) {
       {
         ownerId: member.id,
         name: "Havfruen",
+        model: "Bavaria 27",
         type: "SAILBOAT",
         lengthCm: 820,
         widthCm: 290,
-        weightKg: 2800,
+        weightKg: 3000,
         registrationNumber: "DK-1234",
       },
       {
         ownerId: member.id,
         name: "Store Bjørn",
+        model: "Nimbus 38",
         type: "MOTORBOAT",
         lengthCm: 1150,
         widthCm: 410, // too wide for the yellow crane → red
-        weightKg: 7000,
-        weightIsEstimate: false,
+        weightKg: 8000,
       },
     ],
   });
@@ -187,10 +188,11 @@ export async function seedDevData(prisma: PrismaClient) {
     data: {
       ownerId: guest.id,
       name: "Måge",
+      model: "Uttern 65",
       type: "MOTORBOAT",
       lengthCm: 650,
       widthCm: 250,
-      weightKg: 1500,
+      weightKg: 3000,
     },
   });
 

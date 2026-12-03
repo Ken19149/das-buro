@@ -14,6 +14,7 @@ import * as z from "zod";
 import {
   capacitySlots,
   isMemberOn,
+  unpaidFeeYear,
   LIVE_STATUSES,
   PERIODS,
   scheduledBlock,
@@ -21,7 +22,13 @@ import {
   type Period,
 } from "../booking/engine";
 import { placeBooking } from "../booking/operations";
-import { loadClosures, loadSettings, loadTemplates } from "../booking/queue";
+import {
+  feeRuleFrom,
+  loadClosures,
+  loadSettings,
+  loadTemplates,
+  toMembership,
+} from "../booking/queue";
 import {
   fromDateKey,
   toDateKey,
@@ -47,6 +54,7 @@ const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export type ScheduleBooking = {
   id: string;
   slotOffset: number;
+  slotCount: number;
   /** Final time if the queue is locked, otherwise the current estimate. */
   startMinutes: number;
   timeIsFinal: boolean;
@@ -60,11 +68,14 @@ export type ScheduleBooking = {
     phone: string | null;
     email: string | null;
     isMember: boolean;
+    /** Active member whose fee for this year isn't registered (past due). */
+    unpaidFeeYear: number | null;
     /** Earlier bookings where the customer didn't show up. */
     noShows: number;
   };
   boat: {
     name: string;
+    model: string | null;
     type: string;
     lengthCm: number;
     widthCm: number | null;
@@ -98,6 +109,7 @@ export type ScheduleBlock = {
 export type DaySchedule = {
   date: DateKey;
   today: DateKey;
+  timeZone: string;
   cranes: Array<{
     id: string;
     name: string;
@@ -115,6 +127,7 @@ export const getDaySchedule: GetDaySchedule<
   const now = new Date();
   const settings = await loadSettings(prisma);
   const today = todayKey(now, settings.timeZone);
+  const feeRule = feeRuleFrom(settings, now);
   const { date: maybeDate } = ensureArgsSchemaOrThrowHttpError(
     z.object({ date: dateKeySchema.optional() }),
     rawArgs ?? {},
@@ -160,6 +173,7 @@ export const getDaySchedule: GetDaySchedule<
   return {
     date,
     today,
+    timeZone: settings.timeZone,
     cranes: cranes.map((crane) => ({
       id: crane.id,
       name: crane.name,
@@ -202,6 +216,7 @@ export const getDaySchedule: GetDaySchedule<
               return {
                 id: b.id,
                 slotOffset: b.slotOffset!,
+                slotCount: b.slotCount,
                 startMinutes:
                   b.assignedStartMinutes ??
                   startMinutesFor(shape, b.slotOffset!),
@@ -217,19 +232,18 @@ export const getDaySchedule: GetDaySchedule<
                   email: b.customer.email,
                   isMember: isMemberOn(
                     date,
-                    m
-                      ? {
-                          status: m.status,
-                          validUntil: m.validUntil
-                            ? toDateKey(m.validUntil)
-                            : null,
-                        }
-                      : null,
+                    m ? toMembership(m, feeRule) : null,
                   ),
+                  // A member who'd count, if the yearly fee were paid.
+                  unpaidFeeYear:
+                    m && m.status === "ACTIVE"
+                      ? unpaidFeeYear(date, toMembership(m, feeRule))
+                      : null,
                   noShows: noShows.get(b.customer.id) ?? 0,
                 },
                 boat: {
                   name: b.boat.name,
+                  model: b.boat.model,
                   type: b.boat.type,
                   lengthCm: b.boat.lengthCm,
                   widthCm: b.boat.widthCm,
@@ -514,9 +528,26 @@ const staffBookingArgs = z.object({
 });
 
 /** Book on a customer's behalf: confirmed at once; any price is settled at the office. */
+/** What the office tells the customer on the phone right after booking. */
+export type StaffBookingDone = {
+  bookingId: string;
+  date: DateKey;
+  period: Period;
+  /** Assigned time, or the expected time while the queue can still move. */
+  startMinutes: number | null;
+  timeIsFinal: boolean;
+  craneName: string;
+  boatName: string;
+  customerName: string;
+  customerPhone: string | null;
+  /** Confirmation email sent to this address (null: no email on file). */
+  emailedTo: string | null;
+  priceOre: number;
+};
+
 export const staffCreateBooking: StaffCreateBooking<
   z.infer<typeof staffBookingArgs>,
-  { bookingId: string; priceOre: number }
+  StaffBookingDone
 > = async (rawArgs, context) => {
   const staff = requireAdmin(context.user);
   const args = ensureArgsSchemaOrThrowHttpError(staffBookingArgs, rawArgs);
@@ -532,7 +563,29 @@ export const staffCreateBooking: StaffCreateBooking<
     createdById: staff.id,
     byStaff: { staffNote: args.staffNote },
   });
-  return { bookingId: res.bookingId, priceOre: res.priceOre };
+  const b = await prisma.booking.findUniqueOrThrow({
+    where: { id: res.bookingId },
+    include: {
+      block: { include: { crane: true } },
+      boat: true,
+      customer: true,
+    },
+  });
+  return {
+    bookingId: b.id,
+    date: toDateKey(b.block.date),
+    period: b.block.period as Period,
+    startMinutes:
+      b.assignedStartMinutes ??
+      (b.slotOffset !== null ? startMinutesFor(b.block, b.slotOffset) : null),
+    timeIsFinal: b.assignedStartMinutes !== null,
+    craneName: b.block.crane.name,
+    boatName: b.boat.name,
+    customerName: b.customer.fullName ?? b.customer.email ?? "—",
+    customerPhone: b.customer.phone,
+    emailedTo: res.needsPayment ? null : b.customer.email,
+    priceOre: res.priceOre,
+  };
 };
 
 // ---------------------------------------------------------------------------
@@ -602,8 +655,6 @@ export const getMembershipClaims: GetMembershipClaims<
 const reviewArgs = z.object({
   claimId: z.string(),
   approve: z.boolean(),
-  /** Used when approving creates a new member record. */
-  portFee: z.enum(["FULL", "HALF"]).default("FULL"),
   note: z.string().trim().max(500).optional(),
 });
 
@@ -612,7 +663,7 @@ export const reviewMembershipClaim: ReviewMembershipClaim<
   void
 > = async (rawArgs, context) => {
   const staff = requireAdmin(context.user);
-  const { claimId, approve, note, portFee } = ensureArgsSchemaOrThrowHttpError(
+  const { claimId, approve, note } = ensureArgsSchemaOrThrowHttpError(
     reviewArgs,
     rawArgs,
   );
@@ -658,8 +709,8 @@ export const reviewMembershipClaim: ReviewMembershipClaim<
             email: u.email,
             phone: u.phone,
             status: "ACTIVE",
-            portFee,
             source: "MANUAL",
+            paidYear: new Date().getFullYear(),
             userId: claim.userId,
             linkedAt: new Date(),
           },
@@ -686,7 +737,6 @@ export const reviewMembershipClaim: ReviewMembershipClaim<
           memberNumber: claim.memberNumber,
           userId: claim.userId,
           createdRecord,
-          ...(createdRecord ? { portFee } : {}),
         },
       },
     });

@@ -22,13 +22,16 @@ export type SeasonRow = {
 
 export type PricingData = {
   residentExtraLiftOre: number;
-  freeLiftsFullPortFee: number;
-  freeLiftsHalfPortFee: number;
+  freeLiftsPerYear: number;
   freeLiftsInOffSeason: boolean;
   noShowFeeOre: number;
   changeDeadlineHours: number;
   bookingHorizonDays: number;
+  oneBookingPerBoat: boolean;
   refundPolicy: "NONE" | "FULL_BEFORE_DEADLINE";
+  membershipFeeCheck: boolean;
+  membershipFeeDueMonth: number;
+  membershipFeeDueDay: number;
   contactPhone: string | null;
   contactEmail: string | null;
   contactAddress: string | null;
@@ -48,13 +51,16 @@ async function loadPricingData(): Promise<PricingData> {
   ]);
   return {
     residentExtraLiftOre: s.residentExtraLiftOre,
-    freeLiftsFullPortFee: s.freeLiftsFullPortFee,
-    freeLiftsHalfPortFee: s.freeLiftsHalfPortFee,
+    freeLiftsPerYear: s.freeLiftsPerYear,
     freeLiftsInOffSeason: s.freeLiftsInOffSeason,
     noShowFeeOre: s.noShowFeeOre,
     changeDeadlineHours: s.changeDeadlineHours,
     bookingHorizonDays: s.bookingHorizonDays,
+    oneBookingPerBoat: s.oneBookingPerBoat,
     refundPolicy: s.refundPolicy,
+    membershipFeeCheck: s.membershipFeeCheck,
+    membershipFeeDueMonth: s.membershipFeeDueMonth,
+    membershipFeeDueDay: s.membershipFeeDueDay,
     contactPhone: s.contactPhone,
     contactEmail: s.contactEmail,
     contactAddress: s.contactAddress,
@@ -91,44 +97,52 @@ const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const validDay = (m: number, d: number) => d >= 1 && d <= DAYS_IN_MONTH[m - 1];
 
 const ore = z.number().int().min(0).max(10_000_000);
-const pricingArgs = z.object({
-  residentExtraLiftOre: ore,
-  freeLiftsFullPortFee: z.number().int().min(0).max(20),
-  freeLiftsHalfPortFee: z.number().int().min(0).max(20),
-  freeLiftsInOffSeason: z.boolean(),
-  noShowFeeOre: ore,
-  changeDeadlineHours: z
-    .number()
-    .int()
-    .min(0)
-    .max(24 * 14),
-  bookingHorizonDays: z.number().int().min(7).max(400),
-  refundPolicy: z.enum(["NONE", "FULL_BEFORE_DEADLINE"]),
-  contactPhone: z.string().trim().max(40).nullable(),
-  contactEmail: z.string().trim().max(120).nullable(),
-  contactAddress: z.string().trim().max(200).nullable(),
-  priceInfoDa: z.string().trim().max(5000).nullable(),
-  priceInfoEn: z.string().trim().max(5000).nullable(),
-  seasons: z
-    .array(
-      z
-        .object({
-          name: z.string().trim().min(1).max(60),
-          startMonth: z.number().int().min(1).max(12),
-          startDay: z.number().int().min(1).max(31),
-          endMonth: z.number().int().min(1).max(12),
-          endDay: z.number().int().min(1).max(31),
-        })
-        .refine(
-          (s) =>
-            validDay(s.startMonth, s.startDay) &&
-            validDay(s.endMonth, s.endDay),
-          "INVALID_DATE",
-        ),
-    )
-    .max(12),
-  cranes: z.array(z.object({ id: z.string(), nonResidentPriceOre: ore })),
-});
+const pricingArgs = z
+  .object({
+    residentExtraLiftOre: ore,
+    freeLiftsPerYear: z.number().int().min(0).max(20),
+    freeLiftsInOffSeason: z.boolean(),
+    noShowFeeOre: ore,
+    changeDeadlineHours: z
+      .number()
+      .int()
+      .min(0)
+      .max(24 * 14),
+    bookingHorizonDays: z.number().int().min(7).max(400),
+    oneBookingPerBoat: z.boolean(),
+    refundPolicy: z.enum(["NONE", "FULL_BEFORE_DEADLINE"]),
+    membershipFeeCheck: z.boolean(),
+    membershipFeeDueMonth: z.number().int().min(1).max(12),
+    membershipFeeDueDay: z.number().int().min(1).max(31),
+    contactPhone: z.string().trim().max(40).nullable(),
+    contactEmail: z.string().trim().max(120).nullable(),
+    contactAddress: z.string().trim().max(200).nullable(),
+    priceInfoDa: z.string().trim().max(5000).nullable(),
+    priceInfoEn: z.string().trim().max(5000).nullable(),
+    seasons: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1).max(60),
+            startMonth: z.number().int().min(1).max(12),
+            startDay: z.number().int().min(1).max(31),
+            endMonth: z.number().int().min(1).max(12),
+            endDay: z.number().int().min(1).max(31),
+          })
+          .refine(
+            (s) =>
+              validDay(s.startMonth, s.startDay) &&
+              validDay(s.endMonth, s.endDay),
+            "INVALID_DATE",
+          ),
+      )
+      .max(12),
+    cranes: z.array(z.object({ id: z.string(), nonResidentPriceOre: ore })),
+  })
+  .refine(
+    (a) => validDay(a.membershipFeeDueMonth, a.membershipFeeDueDay),
+    "INVALID_DATE",
+  );
 
 /**
  * Save prices and rules. Already-made bookings keep the price they were

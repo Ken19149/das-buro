@@ -11,11 +11,12 @@ import {
   LIVE_STATUSES,
   type ClosureInput,
   type LiveBooking,
+  type FeeRule,
   type Membership,
   type PricingRules,
   type TemplateInput,
 } from "./engine";
-import { fromDateKey, toDateKey, type DateKey } from "./time";
+import { fromDateKey, toDateKey, todayKey, type DateKey } from "./time";
 
 export type Tx = Prisma.TransactionClient;
 
@@ -67,8 +68,7 @@ export async function loadPricingRules(
   ]);
   return {
     residentExtraLiftOre: settings.residentExtraLiftOre,
-    freeLiftsFullPortFee: settings.freeLiftsFullPortFee,
-    freeLiftsHalfPortFee: settings.freeLiftsHalfPortFee,
+    freeLiftsPerYear: settings.freeLiftsPerYear,
     freeLiftsInOffSeason: settings.freeLiftsInOffSeason,
     seasons: seasons.map((s) => ({
       startMonth: s.startMonth,
@@ -79,18 +79,52 @@ export async function loadPricingRules(
   };
 }
 
+/** Today's fee rule from settings, or null when the fee check is off. */
+export function feeRuleFrom(
+  s: Pick<
+    Awaited<ReturnType<typeof loadSettings>>,
+    | "membershipFeeCheck"
+    | "membershipFeeDueMonth"
+    | "membershipFeeDueDay"
+    | "timeZone"
+  >,
+  now = new Date(),
+): FeeRule | null {
+  return s.membershipFeeCheck
+    ? {
+        dueMonth: s.membershipFeeDueMonth,
+        dueDay: s.membershipFeeDueDay,
+        today: todayKey(now, s.timeZone),
+      }
+    : null;
+}
+
+/** Database membership row → the engine's Membership. */
+export function toMembership(
+  m: {
+    status: "ACTIVE" | "INACTIVE";
+    validUntil: Date | null;
+    paidYear: number | null;
+  },
+  feeRule: FeeRule | null,
+): Membership {
+  return {
+    status: m.status,
+    validUntil: m.validUntil ? toDateKey(m.validUntil) : null,
+    paidYear: m.paidYear,
+    feeRule,
+  };
+}
+
 export async function loadMembership(
   db: Tx | PrismaClient,
   userId: string,
 ): Promise<Membership | null> {
-  const m = await db.membership.findUnique({ where: { userId } });
-  return m
-    ? {
-        status: m.status,
-        validUntil: m.validUntil ? toDateKey(m.validUntil) : null,
-        portFee: m.portFee,
-      }
-    : null;
+  const [m, settings] = await Promise.all([
+    db.membership.findUnique({ where: { userId } }),
+    loadSettings(db),
+  ]);
+  return m ? toMembership(m, feeRuleFrom(settings)) : null;
 }
 
 /**

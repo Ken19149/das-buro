@@ -294,13 +294,9 @@ function BookingCard({
           {t(statusKey)}
         </span>
       </div>
-      <p className="mt-1 text-lg">
-        {t(`booking.periods.${b.period}`)} {formatMinutes(b.blockStartMinutes)}–
-        {formatMinutes(b.blockEndMinutes)}
-        {" · "}
-        {b.boatName} · {b.craneName}
-      </p>
-      <p className="mt-2 text-lg font-semibold">
+      {/* Only the customer's own time: the half-day's opening hours next to it
+          were read as the booked time. */}
+      <p className="mt-1 text-xl font-semibold">
         {b.startMinutes !== null
           ? t("myBookings.yourTime", { time: formatMinutes(b.startMinutes) })
           : b.estimatedStartMinutes !== null
@@ -308,6 +304,9 @@ function BookingCard({
                 time: formatMinutes(b.estimatedStartMinutes),
               })
             : null}
+      </p>
+      <p className="mt-1 text-lg">
+        {b.boatName} · {b.craneName}
       </p>
       {b.startMinutes === null && (
         <p className="text-muted-foreground text-base">

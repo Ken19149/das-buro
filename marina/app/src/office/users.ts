@@ -48,6 +48,8 @@ export type UserDetail = {
   email: string | null;
   /** Can log in on the website (false = phone customer made by the office). */
   hasLogin: boolean;
+  /** Staff: logs in with an authenticator app. */
+  totpEnabled: boolean;
   fullName: string | null;
   phone: string | null;
   preferredLanguage: "da" | "en";
@@ -57,7 +59,7 @@ export type UserDetail = {
   membership: {
     memberNumber: string;
     status: "ACTIVE" | "INACTIVE";
-    portFee: "FULL" | "HALF";
+    paidYear: number | null;
   } | null;
   boats: MyBoat[];
   today: DateKey;
@@ -78,8 +80,13 @@ export const getUserDetail: GetUserDetail<
       where: { id: userId },
       include: {
         auth: { select: { id: true } },
+        twoFactor: { select: { enabledAt: true } },
         membership: {
-          select: { memberNumber: true, status: true, portFee: true },
+          select: {
+            memberNumber: true,
+            status: true,
+            paidYear: true,
+          },
         },
         boats: {
           where: { archivedAt: null },
@@ -110,6 +117,7 @@ export const getUserDetail: GetUserDetail<
     customerNumber: u.customerNumber,
     email: u.email,
     hasLogin: !!u.auth,
+    totpEnabled: !!u.twoFactor?.enabledAt,
     fullName: u.fullName,
     phone: u.phone,
     preferredLanguage: u.preferredLanguage,

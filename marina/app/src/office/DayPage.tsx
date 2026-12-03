@@ -1,11 +1,12 @@
 import { ChevronLeft, ChevronRight, Phone, Printer } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { type AuthUser } from "wasp/auth";
 import {
   adjustDay,
   cancelBooking,
+  getPriceInfo,
   getDaySchedule,
   setBookingOutcome,
   updateStaffNote,
@@ -30,9 +31,12 @@ import {
 } from "../client/components/ui/dialog";
 import { cn } from "../client/utils";
 import { isAdmin } from "../shared/roles";
-import type { Period } from "../booking/engine";
+import { PERIODS, type Period } from "../booking/engine";
 import type { ScheduleBlock, ScheduleBooking } from "./operations";
-import { boatTypeText, cradleText } from "../boats/boatText";
+import { boatTypeText, cradleText, weightText } from "../boats/boatText";
+import { useLocalStorage } from "../client/hooks/useLocalStorage";
+import { weightOptions } from "../shared/cranes";
+import { calendarRange, CraneColumn } from "./DayCalendar";
 
 /** /admin?date=YYYY-MM-DD — the operators' day view (defaults to today). */
 export function DayPage({ user }: { user: AuthUser }) {
@@ -46,8 +50,36 @@ export function DayPage({ user }: { user: AuthUser }) {
     { refetchInterval: 60_000 },
   );
 
+  const [view, setView] = useLocalStorage<"calendar" | "list">(
+    "office.day.view",
+    "calendar",
+  );
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const range = data ? calendarRange(data.cranes) : null;
+  // Looked up by id, so the dialog follows changes and closes by itself when
+  // the booking is cancelled.
+  const openBooking = data?.cranes
+    .flatMap((c) => c.blocks.flatMap((b) => b.bookings))
+    .find((b) => b.id === openId);
+
   const go = (d: string) =>
     setParams(data && d === data.today ? {} : { date: d });
+
+  const dayRef = (craneId: string, period: Period): DayRef => ({
+    craneId,
+    date: data!.date,
+    period,
+    editable: data!.date >= data!.today,
+  });
+  const markDone = async (bookingId: string) => {
+    setErrorKey(null);
+    try {
+      await setBookingOutcome({ bookingId, outcome: "COMPLETED" });
+    } catch (err) {
+      setErrorKey(bookingErrorKey(err));
+    }
+  };
 
   return (
     <DefaultLayout user={user}>
@@ -88,10 +120,27 @@ export function DayPage({ user }: { user: AuthUser }) {
           onChange={(e) => e.target.value && go(e.target.value)}
           aria-label={t("office.day.title")}
         />
+        <div role="group" className="flex flex-wrap sm:ml-auto">
+          {(["calendar", "list"] as const).map((v) => (
+            <Button
+              key={v}
+              variant={view === v ? "default" : "outline"}
+              size="lg"
+              aria-pressed={view === v}
+              className={cn(
+                "h-12 text-base",
+                v === "calendar" ? "rounded-r-none" : "rounded-l-none",
+              )}
+              onClick={() => setView(v)}
+            >
+              {t(`office.day.views.${v}`)}
+            </Button>
+          ))}
+        </div>
         <Button
           variant="outline"
           size="lg"
-          className="ml-auto h-12 text-base"
+          className="h-12 text-base"
           onClick={() => window.print()}
         >
           <Printer className="mr-2" />
@@ -114,7 +163,67 @@ export function DayPage({ user }: { user: AuthUser }) {
           {data.cranes.every((c) => c.blocks.length === 0) && (
             <p className="mb-6 text-lg">{t("office.day.noSchedule")}</p>
           )}
-          <div className="grid gap-8 xl:grid-cols-2 print:block">
+          {errorKey && (
+            <p
+              role="alert"
+              className="text-destructive mb-4 text-lg font-medium"
+            >
+              {t(errorKey)}
+            </p>
+          )}
+          {view === "calendar" && (
+            // Headers in one row and time grids in the next, so the cranes'
+            // hours line up side by side; stacked on smaller screens.
+            <div className="grid gap-x-6 gap-y-4 xl:auto-cols-[minmax(22rem,1fr)] xl:grid-flow-col xl:grid-rows-[auto_auto] xl:overflow-x-auto print:hidden">
+              {data.cranes.map((crane) => (
+                <Fragment key={crane.id}>
+                  <section>
+                    <h2 className="mb-2 text-2xl font-semibold">
+                      {crane.name}
+                    </h2>
+                    <div className="flex flex-col gap-2">
+                      {PERIODS.map((period) => {
+                        const block = crane.blocks.find(
+                          (b) => b.period === period,
+                        );
+                        const day = dayRef(crane.id, period);
+                        return block ? (
+                          <div
+                            key={period}
+                            className="border-border overflow-hidden rounded-lg border"
+                          >
+                            <BlockHeader block={block} day={day} compact />
+                          </div>
+                        ) : (
+                          <OffPeriod key={period} day={day} />
+                        );
+                      })}
+                    </div>
+                  </section>
+                  <div className="mb-8 xl:mb-0">
+                    {range && (
+                      <CraneColumn
+                        blocks={crane.blocks}
+                        range={range}
+                        isToday={data.date === data.today}
+                        timeZone={data.timeZone}
+                        onOpen={setOpenId}
+                        // Not one tap away on days that haven't come yet.
+                        onDone={data.date <= data.today ? markDone : undefined}
+                      />
+                    )}
+                  </div>
+                </Fragment>
+              ))}
+            </div>
+          )}
+          {/* The list is also what gets printed. */}
+          <div
+            className={cn(
+              "grid gap-8 xl:grid-cols-2 print:block",
+              view === "calendar" && "hidden",
+            )}
+          >
             {data.cranes.map((crane) => (
               <section
                 key={crane.id}
@@ -125,14 +234,9 @@ export function DayPage({ user }: { user: AuthUser }) {
               >
                 <h2 className="mb-4 text-2xl font-semibold">{crane.name}</h2>
                 <div className="flex flex-col gap-6">
-                  {(["MORNING", "AFTERNOON"] as const).map((period) => {
+                  {PERIODS.map((period) => {
                     const block = crane.blocks.find((b) => b.period === period);
-                    const day = {
-                      craneId: crane.id,
-                      date: data.date,
-                      period,
-                      editable: data.date >= data.today,
-                    };
+                    const day = dayRef(crane.id, period);
                     return block ? (
                       <BlockCard
                         key={period}
@@ -150,6 +254,31 @@ export function DayPage({ user }: { user: AuthUser }) {
           </div>
         </>
       )}
+
+      <Dialog
+        open={!!openBooking}
+        onOpenChange={(open) => !open && setOpenId(null)}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-2xl">
+              {openBooking?.boat.name}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              {openBooking?.customer.name}
+            </DialogDescription>
+          </DialogHeader>
+          {openBooking && (
+            <ul>
+              <BookingRow
+                key={openBooking.id}
+                booking={openBooking}
+                canCancel={isAdmin(user)}
+              />
+            </ul>
+          )}
+        </DialogContent>
+      </Dialog>
     </DefaultLayout>
   );
 }
@@ -354,6 +483,83 @@ function AdjustDayForm({
   );
 }
 
+/** A half-day's hours and how full it is, with "adjust this day". */
+function BlockHeader({
+  block,
+  day,
+  compact,
+}: {
+  block: ScheduleBlock;
+  day: DayRef;
+  /** One line above the calendar, where the bookings show the rest. */
+  compact?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const used = block.bookings.length;
+  return (
+    <div
+      className={cn(
+        "bg-muted/50 border-border flex flex-wrap justify-between gap-2",
+        compact
+          ? "items-center px-3 py-2"
+          : "items-baseline border-b px-4 py-3",
+      )}
+    >
+      <h3 className={cn("font-semibold", compact ? "text-lg" : "text-xl")}>
+        {t(`booking.periods.${block.period}`)}{" "}
+        {block.closed ? (
+          <span className="text-destructive">{t("office.day.closed")}</span>
+        ) : (
+          <>
+            {formatMinutes(block.startMinutes)}–
+            {formatMinutes(block.endMinutes)}
+          </>
+        )}
+        {block.adjusted && (
+          <span className="ml-2 rounded bg-blue-100 px-2 py-0.5 align-middle text-sm font-medium text-blue-900">
+            {t("office.day.adjusted")}
+          </span>
+        )}
+      </h3>
+      {!block.closed && (
+        <span className="text-muted-foreground text-base">
+          {t("office.day.booked", { count: used, capacity: block.capacity })}
+        </span>
+      )}
+      {block.note && <p className="w-full text-base">{block.note}</p>}
+      {!block.closed && !compact && (
+        <p className="text-muted-foreground w-full text-sm">
+          {block.locked ? t("office.day.locked") : t("office.day.notLocked")}
+        </p>
+      )}
+      {day.editable && !editing && (
+        <Button
+          variant="outline"
+          size="lg"
+          className={cn("h-11 text-base print:hidden", compact && "px-4")}
+          onClick={() => setEditing(true)}
+        >
+          {t(compact ? "office.day.adjustShort" : "office.day.adjust")}
+        </Button>
+      )}
+      {editing && (
+        <div className="w-full print:hidden">
+          <AdjustDayForm
+            day={day}
+            start={block.startMinutes}
+            end={block.endMinutes}
+            closed={block.closed}
+            adjusted={block.adjusted}
+            note={block.note}
+            onDone={() => setEditing(false)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function BlockCard({
   block,
   day,
@@ -364,8 +570,6 @@ function BlockCard({
   canCancel: boolean;
 }) {
   const { t } = useTranslation();
-  const [editing, setEditing] = useState(false);
-  const used = block.bookings.length;
   return (
     <div
       className={cn(
@@ -373,58 +577,7 @@ function BlockCard({
         block.closed && "border-dashed",
       )}
     >
-      <div className="bg-muted/50 border-border flex flex-wrap items-baseline justify-between gap-2 border-b px-4 py-3">
-        <h3 className="text-xl font-semibold">
-          {t(`booking.periods.${block.period}`)}{" "}
-          {block.closed ? (
-            <span className="text-destructive">{t("office.day.closed")}</span>
-          ) : (
-            <>
-              {formatMinutes(block.startMinutes)}–
-              {formatMinutes(block.endMinutes)}
-            </>
-          )}
-          {block.adjusted && (
-            <span className="ml-2 rounded bg-blue-100 px-2 py-0.5 align-middle text-sm font-medium text-blue-900">
-              {t("office.day.adjusted")}
-            </span>
-          )}
-        </h3>
-        {!block.closed && (
-          <span className="text-muted-foreground text-base">
-            {t("office.day.booked", { count: used, capacity: block.capacity })}
-          </span>
-        )}
-        {block.note && <p className="w-full text-base">{block.note}</p>}
-        {!block.closed && (
-          <p className="text-muted-foreground w-full text-sm">
-            {block.locked ? t("office.day.locked") : t("office.day.notLocked")}
-          </p>
-        )}
-        {day.editable && !editing && (
-          <Button
-            variant="outline"
-            size="lg"
-            className="h-11 text-base print:hidden"
-            onClick={() => setEditing(true)}
-          >
-            {t("office.day.adjust")}
-          </Button>
-        )}
-        {editing && (
-          <div className="w-full print:hidden">
-            <AdjustDayForm
-              day={day}
-              start={block.startMinutes}
-              end={block.endMinutes}
-              closed={block.closed}
-              adjusted={block.adjusted}
-              note={block.note}
-              onDone={() => setEditing(false)}
-            />
-          </div>
-        )}
-      </div>
+      <BlockHeader block={block} day={day} />
       {block.closed ? null : block.bookings.length === 0 ? (
         <p className="text-muted-foreground px-4 py-4 text-lg">
           {t("office.day.empty")}
@@ -450,6 +603,7 @@ function BookingRow({
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [busy, setBusy] = useState(false);
+  const { data: priceInfo } = useQuery(getPriceInfo);
   const [editingNote, setEditingNote] = useState(false);
   const [note, setNote] = useState(b.staffNote ?? "");
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -497,6 +651,7 @@ function BookingRow({
           <div className="text-lg font-semibold">
             {b.boat.name}
             <span className="text-muted-foreground ml-2 font-normal">
+              {b.boat.model && `${b.boat.model} · `}
               {boatTypeText(b.boat, t)} ·{" "}
               {(b.boat.lengthCm / 100).toLocaleString(
                 lang === "da" ? "da-DK" : "en-GB",
@@ -506,11 +661,14 @@ function BookingRow({
                 ` × ${(b.boat.widthCm / 100).toLocaleString(
                   lang === "da" ? "da-DK" : "en-GB",
                 )} m`}{" "}
-              · {b.boat.weightIsEstimate ? "≤ " : ""}
-              {(b.boat.weightKg / 1000).toLocaleString(
-                lang === "da" ? "da-DK" : "en-GB",
-              )}{" "}
-              t{b.boat.registrationNumber && ` · ${b.boat.registrationNumber}`}
+              ·{" "}
+              {weightText(
+                b.boat,
+                weightOptions(priceInfo?.weightOptionsKg ?? []),
+                t,
+                lang,
+              )}
+              {b.boat.registrationNumber && ` · ${b.boat.registrationNumber}`}
             </span>
           </div>
           {cradleText(b.boat, t) && (
@@ -546,6 +704,13 @@ function BookingRow({
                 ? t("office.day.member")
                 : t("office.day.guest")}
             </Tag>
+            {b.customer.unpaidFeeYear && (
+              <Tag tone="warn">
+                {t("office.day.feeUnpaid", {
+                  year: b.customer.unpaidFeeYear,
+                })}
+              </Tag>
+            )}
             <Tag
               tone={
                 b.paymentStatus === "PENDING" || b.paymentStatus === "OFFICE"

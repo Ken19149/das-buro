@@ -17,6 +17,8 @@ export const profileSchema = z.object({
 
 export const boatInputSchema = z.object({
   name: z.string().trim().min(1, "boatForm.errors.nameRequired").max(80),
+  /** Make and model, e.g. "Bavaria 34". */
+  model: z.string().trim().min(1, "boatForm.errors.modelRequired").max(80),
   type: z.enum(["SAILBOAT", "MOTORBOAT", "OTHER"]),
   lengthCm: z
     .number("boatForm.errors.lengthInvalid")
@@ -31,8 +33,8 @@ export const boatInputSchema = z.object({
   weightKg: z
     .number("boatForm.errors.weightRequired")
     .int()
-    .min(50, "boatForm.errors.exactWeightInvalid")
-    .max(100_000, "boatForm.errors.exactWeightInvalid"),
+    .min(50, "boatForm.errors.weightRequired")
+    .max(100_000, "boatForm.errors.weightRequired"),
   weightIsEstimate: z.boolean(),
   registrationNumber: z.string().trim().max(40).optional(),
   /** Free text when type is OTHER, e.g. "Katamaran". */

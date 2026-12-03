@@ -4,7 +4,9 @@ import {
   capacitySlots,
   changeDeadline,
   compact,
+  feeDueDate,
   isMemberOn,
+  unpaidFeeYear,
   nextOffset,
   quote,
   scheduledBlock,
@@ -226,12 +228,10 @@ describe("deadline and availability", () => {
 });
 
 describe("pricing", () => {
-  // Tariff 2026: residents get 2 (full port fee) or 1 (half) free lifts a
-  // year, extra lifts 600 kr; non-residents pay the crane's price.
+  // Tariff 2026: members get 2 free lifts a year, extra lifts 600 kr; non-residents pay the crane's price.
   const rules: PricingRules = {
     residentExtraLiftOre: 60000,
-    freeLiftsFullPortFee: 2,
-    freeLiftsHalfPortFee: 1,
+    freeLiftsPerYear: 2,
     freeLiftsInOffSeason: false,
     seasons: [
       { startMonth: 4, startDay: 1, endMonth: 5, endDay: 31 },
@@ -239,12 +239,10 @@ describe("pricing", () => {
     ],
   };
   const yellow = { nonResidentPriceOre: 200000 };
-  const full = {
+  const member = {
     status: "ACTIVE" as const,
     validUntil: null,
-    portFee: "FULL" as const,
   };
-  const half = { ...full, portFee: "HALF" as const };
 
   it("knows the lifting seasons, including ones wrapping the new year", () => {
     expect(seasonTypeFor("2027-04-01", rules.seasons)).toBe("MAIN");
@@ -256,12 +254,12 @@ describe("pricing", () => {
     expect(seasonTypeFor("2027-03-01", winter)).toBe("OFF");
   });
 
-  it("full port fee: two free lifts a year, then the extra-lift price", () => {
+  it("members: two free lifts a year, then the extra-lift price", () => {
     const q = (used: number) =>
       quote({
         date: "2027-04-10",
         crane: yellow,
-        membership: full,
+        membership: member,
         freeLiftsUsed: used,
         rules,
       });
@@ -274,24 +272,11 @@ describe("pricing", () => {
     expect(q(2)).toMatchObject({ amountOre: 60000, freeLift: false });
   });
 
-  it("half port fee: one free lift", () => {
-    const q = (used: number) =>
-      quote({
-        date: "2027-04-10",
-        crane: yellow,
-        membership: half,
-        freeLiftsUsed: used,
-        rules,
-      });
-    expect(q(0).amountOre).toBe(0);
-    expect(q(1).amountOre).toBe(60000);
-  });
-
   it("residents pay outside the lifting seasons unless allowed", () => {
     const args = {
       date: "2027-07-10",
       crane: yellow,
-      membership: full,
+      membership: member,
       freeLiftsUsed: 0,
     };
     expect(quote({ ...args, rules }).amountOre).toBe(60000);
@@ -324,7 +309,7 @@ describe("pricing", () => {
       quote({
         date: "2027-04-10",
         crane: yellow,
-        membership: { ...full, validUntil: "2027-03-31" },
+        membership: { ...member, validUntil: "2027-03-31" },
         freeLiftsUsed: 0,
         rules,
       }).amountOre,
@@ -342,5 +327,31 @@ describe("pricing", () => {
       isMemberOn("2027-05-01", { status: "INACTIVE", validUntil: null }),
     ).toBe(false);
     expect(isMemberOn("2027-05-01", null)).toBe(false);
+  });
+
+  it("stops counting an unpaid membership after the yearly due date", () => {
+    const rule = (today: string) => ({ dueMonth: 3, dueDay: 1, today });
+    const m = (paidYear: number | null, today: string) => ({
+      status: "ACTIVE" as const,
+      validUntil: null,
+      paidYear,
+      feeRule: rule(today),
+    });
+    // paid for the year
+    expect(isMemberOn("2027-05-01", m(2027, "2027-04-01"))).toBe(true);
+    // not paid, but the due date hasn't come yet: still member prices
+    expect(isMemberOn("2027-05-01", m(2026, "2027-02-28"))).toBe(true);
+    expect(isMemberOn("2027-05-01", m(2026, "2026-12-01"))).toBe(true);
+    // the due date itself is still in time
+    expect(isMemberOn("2027-05-01", m(2026, "2027-03-01"))).toBe(true);
+    // not paid and past the due date
+    expect(isMemberOn("2027-05-01", m(2026, "2027-03-02"))).toBe(false);
+    expect(isMemberOn("2027-05-01", m(null, "2027-03-02"))).toBe(false);
+    expect(unpaidFeeYear("2027-05-01", m(2026, "2027-03-02"))).toBe(2027);
+    // no check configured
+    expect(
+      isMemberOn("2027-05-01", { ...m(null, "2027-06-01"), feeRule: null }),
+    ).toBe(true);
+    expect(feeDueDate(2027, { dueMonth: 2, dueDay: 29 })).toBe("2027-02-28");
   });
 });

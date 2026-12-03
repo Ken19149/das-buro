@@ -56,6 +56,10 @@ model User {
 
   stripeCustomerId  String?   @unique
 
+  // Staff two-step login with an authenticator app. Own table, so the
+  // secret never travels with the user object Wasp sends to the browser.
+  twoFactor         TwoFactor?
+
   membership        Membership?       @relation("MembershipUser")
   membershipClaims  MembershipClaim[] @relation("ClaimUser")
   boats             Boat[]
@@ -65,8 +69,23 @@ model User {
   bookingsCreated   Booking[]         @relation("BookingCreatedBy")
   bookingsCancelled Booking[]         @relation("BookingCancelledBy")
   claimsReviewed    MembershipClaim[] @relation("ClaimReviewer")
+  feeClaims         FeeClaim[]        @relation("FeeClaimUser")
+  feeClaimsReviewed FeeClaim[]        @relation("FeeClaimReviewer")
   auditLogs         AuditLog[]
   loginEvents       LoginEvent[]
+}
+
+// Authenticator app (TOTP) for a staff member. The secret is encrypted with a
+// key derived from JWT_SECRET; recovery codes are stored as hashes.
+model TwoFactor {
+  userId        String    @id
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedAt     DateTime  @updatedAt
+  secret        String? // set once the first code is confirmed
+  pendingSecret String? // during setup
+  enabledAt     DateTime?
+  lastStep      Int? // last accepted time step: a code works only once
+  recoveryCodes String[]  @default([])
 }
 
 // One row per login (or staff login waiting for approval). Tokens are stored
@@ -110,13 +129,6 @@ enum MembershipStatus {
   INACTIVE
 }
 
-// Port fee paid by a resident ("hjemmehørende"). Decides how many free crane
-// lifts are included per calendar year (Settings.freeLiftsFullPortFee/HalfPortFee).
-enum PortFee {
-  FULL
-  HALF
-}
-
 enum MembershipSource {
   IMPORT // from a member list import
   MANUAL // created by staff in the admin UI
@@ -132,8 +144,10 @@ model Membership {
   email        String? // lower-cased; used for auto-linking on signup
   phone        String?
   status       MembershipStatus @default(ACTIVE)
-  portFee      PortFee          @default(FULL)
   validUntil   DateTime?        @db.Date
+  // Last calendar year the yearly membership fee is registered as paid.
+  // See Settings.membershipFeeCheck.
+  paidYear     Int?
   source       MembershipSource @default(IMPORT)
   importBatch  String? // free-text tag of the import run, e.g. "2027-03 member list"
   notes        String?
@@ -169,6 +183,26 @@ model MembershipClaim {
   @@index([status])
 }
 
+// "I have paid the membership fee for this year": the customer says so, the
+// office checks and approves, which sets Membership.paidYear.
+model FeeClaim {
+  id           String      @id @default(uuid())
+  createdAt    DateTime    @default(now())
+
+  user         User        @relation("FeeClaimUser", fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+  year         Int
+  message      String? // optional note, e.g. when and how it was paid
+
+  status       ClaimStatus @default(PENDING)
+  reviewedBy   User?       @relation("FeeClaimReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedById String?
+  reviewedAt   DateTime?
+
+  @@index([status])
+  @@index([userId, year])
+}
+
 // -----------------------------------------------------------------------------
 // Boats & cranes
 // -----------------------------------------------------------------------------
@@ -194,13 +228,14 @@ model Boat {
   ownerId            String
 
   name               String
+  model              String? // make and model, e.g. "Bavaria 34"; null = not asked yet (boats added before)
   registrationNumber String?
   type               BoatType   @default(OTHER)
   typeOther          String? // free text when type is OTHER, e.g. "Katamaran"
   lengthCm           Int
   widthCm            Int? // beam; null for boats registered before width was asked
   weightKg           Int
-  weightIsEstimate   Boolean    @default(true) // owner picked a range rather than knowing the exact weight
+  weightIsEstimate   Boolean    @default(true) // weightKg is the upper limit of the chosen range (older boats may have an exact weight)
   notes              String?
   cradle             CradleType? // null = not asked yet (boats added before)
   landPlotNumber     String? // "landplads" number, for boats on their own cradle
@@ -442,14 +477,22 @@ model Settings {
   holdMinutes         Int          @default(15) // how long an unpaid booking keeps its place
   bookingHorizonDays  Int          @default(90) // how far ahead customers can book
   // Weight choices in the boat form, as upper limits in kg ("2–5 t" = 5000).
-  // A last "over N t" choice is added automatically.
-  weightOptionsKg     Int[]        @default([2000, 5000, 8000, 12000, 20000])
+  // The last limit should be the strongest crane's.
+  weightOptionsKg     Int[]        @default([3000, 6000, 8000, 15000, 25000, 35000])
+  // A boat can have only one upcoming booking at a time.
+  oneBookingPerBoat   Boolean      @default(true)
   refundPolicy        RefundPolicy @default(NONE)
+
+  // Yearly membership fee: when on, a membership not paid for the booking's
+  // year counts as non-member from the day after that year's due date (default
+  // 1 March). Until then members can still book at member prices.
+  membershipFeeCheck    Boolean    @default(true)
+  membershipFeeDueMonth Int        @default(3)
+  membershipFeeDueDay   Int        @default(1)
 
   // Pricing (see the tariff sheet). Non-resident prices are per crane.
   residentExtraLiftOre Int         @default(60000) // resident's lift beyond the free ones
-  freeLiftsFullPortFee Int         @default(2) // per calendar year
-  freeLiftsHalfPortFee Int         @default(1)
+  freeLiftsPerYear     Int         @default(2) // per member and calendar year
   freeLiftsInOffSeason Boolean     @default(false)
   noShowFeeOre         Int         @default(60000) // "forglemmelse af mødetid"
   // Extra text on the public prices page (rules, external crane refunds, …).
