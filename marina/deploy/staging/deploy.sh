@@ -25,7 +25,7 @@ step "Snapshot app/ (without node_modules, build output and local env files)"
 mkdir -p "$SNAP"
 find "$SNAP" -mindepth 1 -maxdepth 1 ! -name node_modules -exec rm -rf {} +
 (cd "$ROOT/app" && tar --exclude=./node_modules --exclude=./.wasp \
-  --exclude=./.env.server --exclude=./.env.client -cf - .) | tar -xf - -C "$SNAP"
+  --exclude='./.env.server*' --exclude='./.env.client*' -cf - .) | tar -xf - -C "$SNAP"
 
 step "Build server (wasp build)"
 cd "$SNAP"

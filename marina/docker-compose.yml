@@ -1,11 +1,16 @@
-# Development services for the Holbæk Marina app.
+# Development services for the Holbæk Marina app. Everything restarts by itself
+# after a reboot; nothing needs to stay open in a terminal.
 #
-#   docker compose up -d     # start Postgres in the background (survives reboots)
-#   docker compose down      # stop it (data is kept in the `pgdata` volume)
+#   docker compose up -d           # start everything
+#   docker compose logs -f app     # follow the dev server
+#   docker compose restart app     # restart it
+#   docker compose stop app        # stop it (stays stopped across reboots)
 #
-# The Wasp app itself runs outside Docker in dev (`npm run dev:tunnel` in app/)
-# for fast reloads. A production compose (db + server + Caddy) gets added for
-# the EU VPS deployment and reuses this db service definition.
+#   db      Postgres (data in the `pgdata` volume)
+#   app     Wasp dev server with hot reload, on DEV_URL from .env
+#   stripe  forwards Stripe test webhooks to the dev server
+#
+# The public site is separate: deploy/staging/compose.yml.
 name: holbaek-marina
 
 services:
@@ -27,6 +32,45 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  app:
+    build: deploy/dev
+    init: true
+    restart: unless-stopped
+    # Host network: same ports (3100/3101) and database address (localhost:5433)
+    # as running `npm run dev:remote` directly, and no dependency on the
+    # Tailscale address existing yet when Docker starts.
+    network_mode: host
+    # Fixed DNS, so a reboot can't leave the container with a dead resolver.
+    dns: [1.1.1.1, 9.9.9.9]
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    environment:
+      HOME: /home/node
+      WASP_TELEMETRY_DISABLE: "1"
+    volumes:
+      - ./app:/marina/app
+    command:
+      - wasp
+      - start
+      - --client-port=3100
+      - --client-url=${DEV_URL:-http://localhost:3100}
+      - --server-url=${DEV_URL:-http://localhost:3100}/api
+    stdin_open: true
+    depends_on:
+      db:
+        condition: service_healthy
+
+  stripe:
+    image: stripe/stripe-cli:v1.55.17
+    restart: unless-stopped
+    network_mode: host
+    dns: [1.1.1.1, 9.9.9.9]
+    # Reads STRIPE_API_KEY, so it always listens to the app's own sandbox.
+    env_file: app/.env.server
+    command:
+      - listen
+      - --forward-to=localhost:3101/payments/stripe-webhook
+      - --events=checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired
 
 volumes:
   pgdata:
