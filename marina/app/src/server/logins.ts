@@ -10,6 +10,7 @@ import {
 } from "wasp/server/auth";
 import { emailSender } from "wasp/server/email";
 import { loadSettings } from "../booking/queue";
+import { langFor, mailText } from "./texts";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -64,62 +65,27 @@ export async function createEmailLogin(db: Db, userId: string, email: string) {
   });
 }
 
-const inviteTexts = {
-  da: {
-    subject: "Din konto til kranbooking hos Holbæk Marina",
-    lines: (a: InviteArgs) => [
-      `Hej ${a.name}`,
-      `Havnekontoret har oprettet en konto til dig, så du kan se og booke krantider på nettet. Du logger ind med denne e-mail: ${a.email}`,
-      `Vælg din adgangskode her (linket virker i 30 minutter):\n${a.link}`,
-      `Er linket udløbet, så gå til ${a.loginUrl}, tryk "Glemt din adgangskode?" og skriv din e-mail. Så får du et nyt link.`,
-      `Du kan også bare ringe til havnekontoret, når du vil booke${
-        a.phone ? `: ${a.phone}` : "."
-      }`,
-      `Venlig hilsen\nHolbæk Marina`,
-    ],
-  },
-  en: {
-    subject: "Your crane booking account at Holbæk Marina",
-    lines: (a: InviteArgs) => [
-      `Hi ${a.name}`,
-      `The harbour office has created an account for you, so you can see and book crane times online. You log in with this email: ${a.email}`,
-      `Choose your password here (the link works for 30 minutes):\n${a.link}`,
-      `If the link has expired, go to ${a.loginUrl}, press "Forgot your password?" and enter your email. You will get a new link.`,
-      `You can also just call the harbour office when you want to book${
-        a.phone ? `: ${a.phone}` : "."
-      }`,
-      `Kind regards\nHolbæk Marina`,
-    ],
-  },
-} as const;
-
-type InviteArgs = {
-  name: string;
-  email: string;
-  link: string;
-  loginUrl: string;
-  phone: string | null;
-};
-
 /** Email the customer a link to choose their password. */
 export async function sendLoginInvite(userId: string) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   if (!user.email || user.deletedAt) return;
   const settings = await loadSettings(prisma);
   const link = await createPasswordResetLink(user.email, "/password-reset");
-  const t = inviteTexts[user.preferredLanguage];
-  const text = t
-    .lines({
-      name: user.fullName ?? "",
-      email: user.email,
-      link,
-      loginUrl: `${config.frontendUrl}/login`,
-      phone: settings.contactPhone,
-    })
-    .join("\n\n");
+  const lang = langFor(user.preferredLanguage);
+  const m = (key: string, vars?: Record<string, string | number>) =>
+    mailText(lang, key, vars);
+  const phone = settings.contactPhone;
+  const text = [
+    m("common.greeting", { name: user.fullName ?? "" }).trim(),
+    m("invite.intro", { email: user.email }),
+    m("invite.link", { link }),
+    m("invite.expired", { loginUrl: `${config.frontendUrl}/login` }),
+    phone ? m("invite.callPhone", { phone }) : m("invite.call"),
+    m("common.signature"),
+  ].join("\n\n");
   await emailSender.send({
     to: user.email,
-    subject: t.subject,
+    subject: m("invite.subject"),
     text,
     html: textToHtml(text),
   });
@@ -132,14 +98,17 @@ export function sendLoginInviteSoon(userId: string) {
   );
 }
 
+export function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 /** Plain text (paragraphs split by blank lines) → simple email HTML. */
 export function textToHtml(text: string) {
   return text
     .split("\n\n")
     .map(
       (p) =>
-        `<p>${p
-          .replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+        `<p>${escapeHtml(p)
           .replace(/\n/g, "<br>")
           .replace(/(https?:\/\/\S+)/g, (u) => `<a href="${u}">${u}</a>`)}</p>`,
     )
@@ -153,47 +122,24 @@ export type DeletedAccount = {
   byCustomer: boolean;
 };
 
-const deletedTexts = {
-  da: {
-    subject: "Din konto hos Holbæk Marina er slettet",
-    lines: (a: DeletedAccount, phone: string | null) => [
-      `Hej${a.name ? ` ${a.name}` : ""}`,
-      a.byCustomer
-        ? "Du har slettet din konto til kranbooking hos Holbæk Marina."
-        : "Havnekontoret har slettet din konto til kranbooking hos Holbæk Marina.",
-      "Dit login og din e-mail er fjernet, så du kan ikke længere logge ind. Bookinger, du har haft, gemmes i havnens regnskab.",
-      "Vil du booke igen senere, kan du oprette en ny konto med samme e-mail.",
-      `Var det ikke dig, så kontakt havnekontoret${
-        phone ? ` på ${phone}` : ""
-      }.`,
-      "Venlig hilsen\nHolbæk Marina",
-    ],
-  },
-  en: {
-    subject: "Your Holbæk Marina account has been deleted",
-    lines: (a: DeletedAccount, phone: string | null) => [
-      `Hi${a.name ? ` ${a.name}` : ""}`,
-      a.byCustomer
-        ? "You have deleted your crane booking account at Holbæk Marina."
-        : "The harbour office has deleted your crane booking account at Holbæk Marina.",
-      "Your login and email have been removed, so you can no longer log in. Bookings you have had are kept for the harbour's records.",
-      "If you want to book again later, you can create a new account with the same email.",
-      `If this wasn't you, please contact the harbour office${
-        phone ? ` on ${phone}` : ""
-      }.`,
-      "Kind regards\nHolbæk Marina",
-    ],
-  },
-} as const;
-
 /** Confirmation to the (old) email address after an account is deleted. */
 export async function sendAccountDeleted(account: DeletedAccount) {
   const settings = await loadSettings(prisma);
-  const t = deletedTexts[account.language];
-  const text = t.lines(account, settings.contactPhone).join("\n\n");
+  const lang = langFor(account.language);
+  const m = (key: string, vars?: Record<string, string | number>) =>
+    mailText(lang, key, vars);
+  const phone = settings.contactPhone;
+  const text = [
+    m("common.greeting", { name: account.name ?? "" }).trim(),
+    m(account.byCustomer ? "deleted.byCustomer" : "deleted.byOffice"),
+    m("deleted.kept"),
+    m("deleted.again"),
+    phone ? m("deleted.notYouPhone", { phone }) : m("deleted.notYou"),
+    m("common.signature"),
+  ].join("\n\n");
   await emailSender.send({
     to: account.email,
-    subject: t.subject,
+    subject: m("deleted.subject"),
     text,
     html: textToHtml(text),
   });

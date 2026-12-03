@@ -300,6 +300,14 @@ Start with `dc ps` and `dc logs --tail 100 server`.
   cranes, opening hours and prices, with who did it. Removing an account deactivates it (login
   deleted, history kept). The person can sign up again with the same email; that creates a new
   account (new customer number) and the old history stays on the removed one.
+- **Login log**: logins, logouts and wrong passwords with time, device, place and IP address are in
+  the activity log. Deleted after `Settings.loginHistoryDays` (180). City needs Cloudflare's
+  "Add visitor location headers"; country always works.
+- **Texts** (`/admin/texts`): admins change any text on the pages and in emails. Defaults are in
+  `src/client/i18n/` and `src/shared/emailTexts.ts`; changes are `TextOverride` rows.
+- **English** can be switched off under Prices and rules: Danish only, including emails.
+- **Removing a crane**: not while it has upcoming bookings. With past bookings it is hidden
+  (`archivedAt`), otherwise deleted.
 - **Contact details** (phone, email, address) are settings under Prices and rules and are
   shown in the footer of every customer page and in emails.
 

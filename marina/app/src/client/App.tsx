@@ -4,7 +4,8 @@ import { Navigate, Outlet, useLocation } from "react-router";
 import { useAuth } from "wasp/client/auth";
 import { routes } from "wasp/client/router";
 import { Toaster } from "../client/components/ui/toaster";
-import "./i18n";
+import { getChangedTexts, useQuery } from "wasp/client/operations";
+import { applyStoredTexts, applyTexts } from "./i18n";
 import "./Main.css";
 import { NavBar } from "./components/NavBar/NavBar";
 import { SiteFooter } from "./components/SiteFooter";
@@ -42,6 +43,14 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = i18n.language;
   }, [i18n.language]);
+
+  // Texts the office has changed, and whether English is switched on. In
+  // effects, so the server-rendered HTML and first client render match.
+  const { data: changedTexts } = useQuery(getChangedTexts);
+  useEffect(applyStoredTexts, []);
+  useEffect(() => {
+    if (changedTexts) applyTexts(changedTexts);
+  }, [changedTexts]);
 
   // A new page starts at the top. Without this, the browser keeps the old
   // scroll position, so e.g. "Book crane time" at the bottom of My bookings

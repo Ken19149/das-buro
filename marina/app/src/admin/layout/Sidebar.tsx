@@ -6,6 +6,7 @@ import {
   Construction,
   ExternalLink,
   History,
+  Languages,
   Receipt,
   Users,
   X,
@@ -69,6 +70,12 @@ export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
       to: routes.AdminPricingRoute.to,
       label: "office.nav.prices",
       Icon: Receipt,
+      adminOnly: true,
+    },
+    {
+      to: routes.AdminTextsRoute.to,
+      label: "office.nav.texts",
+      Icon: Languages,
       adminOnly: true,
     },
     {

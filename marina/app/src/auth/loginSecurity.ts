@@ -4,7 +4,6 @@
 // - Everyone else gets an email after each login, with a "this wasn't me" link
 //   that logs the account out everywhere and leads to choosing a new password.
 import { createHash, randomBytes } from "crypto";
-import type { Request } from "express";
 import type { LoginEvent, User } from "wasp/entities";
 import { config, HttpError, prisma } from "wasp/server";
 import {
@@ -20,6 +19,9 @@ import type {
   GetLoginCheck,
 } from "wasp/server/operations";
 import { textToHtml } from "../server/logins";
+import { langFor, mailText, type Lang } from "../server/texts";
+import { describeDevice } from "../shared/device";
+import { clientInfo, logLogin } from "./loginLog";
 import { checkLoginCode, usesApp } from "./twoFactor";
 
 /** How long an approval link works. */
@@ -33,57 +35,7 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const newToken = () => randomBytes(32).toString("base64url");
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
 
-function clientInfo(req: Request) {
-  const header = (name: string) => {
-    const v = req.headers[name];
-    return (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
-  };
-  const ip =
-    header("cf-connecting-ip") ??
-    header("x-forwarded-for")?.split(",")[0]?.trim() ??
-    req.ip;
-  return {
-    ip: ip?.slice(0, 64) ?? null,
-    userAgent: header("user-agent")?.slice(0, 400) ?? null,
-  };
-}
-
-/** "Chrome på Android" from a user agent: enough to recognise your device. */
-export function describeDevice(ua: string | null, lang: "da" | "en") {
-  const on = lang === "da" ? "på" : "on";
-  if (!ua) return lang === "da" ? "Ukendt enhed" : "Unknown device";
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /OPR\//.test(ua)
-      ? "Opera"
-      : /SamsungBrowser/.test(ua)
-        ? "Samsung Internet"
-        : /Firefox\//.test(ua)
-          ? "Firefox"
-          : /Chrome\//.test(ua)
-            ? "Chrome"
-            : /Safari\//.test(ua)
-              ? "Safari"
-              : lang === "da"
-                ? "En browser"
-                : "A browser";
-  const os = /iPhone/.test(ua)
-    ? "iPhone"
-    : /iPad/.test(ua)
-      ? "iPad"
-      : /Android/.test(ua)
-        ? "Android"
-        : /Windows/.test(ua)
-          ? "Windows"
-          : /Mac OS X|Macintosh/.test(ua)
-            ? "Mac"
-            : /Linux/.test(ua)
-              ? "Linux"
-              : null;
-  return os ? `${browser} ${on} ${os}` : browser;
-}
-
-function formatWhen(d: Date, lang: "da" | "en") {
+function formatWhen(d: Date, lang: Lang) {
   return d.toLocaleString(lang === "da" ? "da-DK" : "en-GB", {
     timeZone: "Europe/Copenhagen",
     dateStyle: "full",
@@ -91,12 +43,14 @@ function formatWhen(d: Date, lang: "da" | "en") {
   });
 }
 
-function detailLines(ev: LoginEvent, lang: "da" | "en") {
-  const l = lang === "da";
+function detailLines(ev: LoginEvent, lang: Lang) {
   return [
-    `${l ? "Tidspunkt" : "Time"}: ${formatWhen(ev.createdAt, lang)}`,
-    `${l ? "Enhed" : "Device"}: ${describeDevice(ev.userAgent, lang)}`,
-    ev.ip ? `${l ? "IP-adresse" : "IP address"}: ${ev.ip}` : null,
+    mailText(lang, "login.time", { time: formatWhen(ev.createdAt, lang) }),
+    mailText(lang, "login.device", {
+      device: describeDevice(ev.userAgent, lang),
+    }),
+    ev.ip ? mailText(lang, "login.ip", { ip: ev.ip }) : null,
+    ev.place ? mailText(lang, "login.place", { place: ev.place }) : null,
   ]
     .filter(Boolean)
     .join("\n");
@@ -105,49 +59,6 @@ function detailLines(ev: LoginEvent, lang: "da" | "en") {
 const checkLink = (token: string) =>
   `${config.frontendUrl}/login-check?token=${token}`;
 
-const texts = {
-  da: {
-    approvalSubject: "Godkend dit login hos Holbæk Marina",
-    approval: (name: string, details: string, link: string) => [
-      `Hej${name ? ` ${name}` : ""}`,
-      "Nogen er ved at logge ind på din medarbejderkonto til kranbookingen:",
-      details,
-      `Er det dig? Åbn linket og tryk "Ja, det er mig". Linket virker i ${APPROVAL_MINUTES} minutter, og du kan åbne det på en anden enhed, fx din telefon:\n${link}`,
-      `Er det ikke dig, så åbn linket og tryk "Det var ikke mig". Så kender en anden din adgangskode: du bliver logget ud alle steder og kan vælge en ny.`,
-      "Venlig hilsen\nHolbæk Marina",
-    ],
-    noticeSubject: "Nyt login på din konto hos Holbæk Marina",
-    notice: (name: string, details: string, link: string) => [
-      `Hej${name ? ` ${name}` : ""}`,
-      "Der er lige blevet logget ind på din konto til kranbooking:",
-      details,
-      "Var det dig, behøver du ikke gøre noget.",
-      `Var det ikke dig, så åbn dette link. Så bliver du logget ud alle steder og kan vælge en ny adgangskode:\n${link}`,
-      "Venlig hilsen\nHolbæk Marina",
-    ],
-  },
-  en: {
-    approvalSubject: "Approve your Holbæk Marina login",
-    approval: (name: string, details: string, link: string) => [
-      `Hi${name ? ` ${name}` : ""}`,
-      "Someone is logging in to your staff account for crane booking:",
-      details,
-      `Is it you? Open the link and press "Yes, it's me". The link works for ${APPROVAL_MINUTES} minutes, and you can open it on another device, e.g. your phone:\n${link}`,
-      `If it isn't you, open the link and press "It wasn't me". Then someone else knows your password: you will be logged out everywhere and can choose a new one.`,
-      "Kind regards\nHolbæk Marina",
-    ],
-    noticeSubject: "New login to your Holbæk Marina account",
-    notice: (name: string, details: string, link: string) => [
-      `Hi${name ? ` ${name}` : ""}`,
-      "Someone just logged in to your crane booking account:",
-      details,
-      "If it was you, you don't need to do anything.",
-      `If it wasn't you, open this link. You will be logged out everywhere and can choose a new password:\n${link}`,
-      "Kind regards\nHolbæk Marina",
-    ],
-  },
-} as const;
-
 async function sendLoginEmail(
   user: Pick<User, "email" | "fullName" | "preferredLanguage">,
   ev: LoginEvent,
@@ -155,16 +66,21 @@ async function sendLoginEmail(
   kind: "approval" | "notice",
 ) {
   if (!user.email) return;
-  const lang = user.preferredLanguage;
-  const t = texts[lang];
-  const text = t[kind](
-    user.fullName ?? "",
+  const lang = langFor(user.preferredLanguage);
+  const m = (key: string, vars?: Record<string, string | number>) =>
+    mailText(lang, key, vars);
+  const link = checkLink(token);
+  const text = [
+    m("common.greeting", { name: user.fullName ?? "" }).trim(),
+    m(`login.${kind}Intro`),
     detailLines(ev, lang),
-    checkLink(token),
-  ).join("\n\n");
+    m(`login.${kind}Yes`, { minutes: APPROVAL_MINUTES, link }),
+    m(`login.${kind}No`, { link }),
+    m("common.signature"),
+  ].join("\n\n");
   await emailSender.send({
     to: user.email,
-    subject: kind === "approval" ? t.approvalSubject : t.noticeSubject,
+    subject: m(`login.${kind}Subject`),
     text,
     html: textToHtml(text),
   });
@@ -250,6 +166,10 @@ export const onBeforeLogin: OnBeforeLoginHook = async ({ user, req }) => {
 };
 
 export const onAfterLogin: OnAfterLoginHook = async ({ user, req }) => {
+  // Never fail a login over the log: the session already exists.
+  await logLogin(user.id, "login.in", req).catch((err) =>
+    console.error(`Login log failed for user ${user.id}:`, err),
+  );
   if ((req as unknown as Record<symbol, boolean>)[APPROVED]) return;
   // Never fail a login over the notice: the session already exists.
   try {
@@ -351,7 +271,7 @@ export const answerLoginCheck: AnswerLoginCheck<
         action: "login.reportedNotMe",
         entityType: "User",
         entityId: ev.userId,
-        data: { loginEventId: ev.id, ip: ev.ip, userAgent: ev.userAgent },
+        data: { ip: ev.ip, userAgent: ev.userAgent, place: ev.place },
       },
     }),
   ]);

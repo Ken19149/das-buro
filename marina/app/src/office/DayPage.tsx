@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Phone, Printer } from "lucide-react";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { type AuthUser } from "wasp/auth";
@@ -172,11 +172,16 @@ export function DayPage({ user }: { user: AuthUser }) {
             </p>
           )}
           {view === "calendar" && (
-            // Headers in one row and time grids in the next, so the cranes'
-            // hours line up side by side; stacked on smaller screens.
-            <div className="grid gap-x-6 gap-y-4 xl:auto-cols-[minmax(22rem,1fr)] xl:grid-flow-col xl:grid-rows-[auto_auto] xl:overflow-x-auto print:hidden">
+            // Each crane spans two rows (header, time grid) that cranes next to
+            // each other share, so their hours line up. As many side by side
+            // as fit, the rest below. Never its own scroll area: the page
+            // already scrolls.
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,26rem),1fr))] gap-x-6 gap-y-4 print:hidden">
               {data.cranes.map((crane) => (
-                <Fragment key={crane.id}>
+                <div
+                  key={crane.id}
+                  className="row-span-2 grid min-w-0 grid-rows-subgrid"
+                >
                   <section>
                     <h2 className="mb-2 text-2xl font-semibold">
                       {crane.name}
@@ -200,7 +205,7 @@ export function DayPage({ user }: { user: AuthUser }) {
                       })}
                     </div>
                   </section>
-                  <div className="mb-8 xl:mb-0">
+                  <div className="mb-8 2xl:mb-0">
                     {range && (
                       <CraneColumn
                         blocks={crane.blocks}
@@ -213,7 +218,7 @@ export function DayPage({ user }: { user: AuthUser }) {
                       />
                     )}
                   </div>
-                </Fragment>
+                </div>
               ))}
             </div>
           )}

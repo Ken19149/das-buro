@@ -7,6 +7,7 @@ import {
   adminUpdateUser,
   cancelBooking,
   createBoat,
+  getPriceInfo,
   getUserDetail,
   resetTwoFactor,
   updateUserRole,
@@ -481,6 +482,7 @@ function UpcomingBooking({ b }: { b: UserBooking }) {
 
 function DetailsForm({ u }: { u: UserDetail }) {
   const { t } = useTranslation();
+  const { data: priceInfo } = useQuery(getPriceInfo);
   const [editing, setEditing] = useState(false);
   const [f, setF] = useState({
     fullName: u.fullName ?? "",
@@ -596,10 +598,14 @@ function DetailsForm({ u }: { u: UserDetail }) {
               </span>
             )}
           </dd>
-          <dt className="text-muted-foreground">
-            {t("office.userPage.language")}
-          </dt>
-          <dd>{t(`office.userPage.languages.${u.preferredLanguage}`)}</dd>
+          {priceInfo?.englishEnabled && (
+            <>
+              <dt className="text-muted-foreground">
+                {t("office.userPage.language")}
+              </dt>
+              <dd>{t(`office.userPage.languages.${u.preferredLanguage}`)}</dd>
+            </>
+          )}
         </dl>
       </section>
     );
@@ -644,17 +650,19 @@ function DetailsForm({ u }: { u: UserDetail }) {
                 : t("office.userPage.emailInviteNote")}
             </p>
           )}
-        <label className="flex flex-col gap-1 text-lg">
-          <span className="font-medium">{t("office.userPage.language")}</span>
-          <select
-            className="border-input bg-background h-12 rounded-md border px-3 text-lg"
-            value={f.preferredLanguage}
-            onChange={(e) => set("preferredLanguage", e.target.value)}
-          >
-            <option value="da">{t("office.userPage.languages.da")}</option>
-            <option value="en">{t("office.userPage.languages.en")}</option>
-          </select>
-        </label>
+        {priceInfo?.englishEnabled && (
+          <label className="flex flex-col gap-1 text-lg">
+            <span className="font-medium">{t("office.userPage.language")}</span>
+            <select
+              className="border-input bg-background h-12 rounded-md border px-3 text-lg"
+              value={f.preferredLanguage}
+              onChange={(e) => set("preferredLanguage", e.target.value)}
+            >
+              <option value="da">{t("office.userPage.languages.da")}</option>
+              <option value="en">{t("office.userPage.languages.en")}</option>
+            </select>
+          </label>
+        )}
         {errors._ && (
           <p role="alert" className="text-destructive text-lg">
             {t(errors._)}

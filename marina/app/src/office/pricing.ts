@@ -9,6 +9,7 @@ import * as z from "zod";
 import { loadSettings } from "../booking/queue";
 import { audit } from "../server/audit";
 import { requireAdmin } from "../server/auth";
+import { refreshTexts } from "../server/texts";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 
 export type SeasonRow = {
@@ -28,6 +29,8 @@ export type PricingData = {
   changeDeadlineHours: number;
   bookingHorizonDays: number;
   oneBookingPerBoat: boolean;
+  englishEnabled: boolean;
+  loginHistoryDays: number;
   refundPolicy: "NONE" | "FULL_BEFORE_DEADLINE";
   membershipFeeCheck: boolean;
   membershipFeeDueMonth: number;
@@ -47,7 +50,10 @@ async function loadPricingData(): Promise<PricingData> {
     prisma.season.findMany({
       orderBy: [{ startMonth: "asc" }, { startDay: "asc" }],
     }),
-    prisma.crane.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    prisma.crane.findMany({
+      where: { archivedAt: null },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
   ]);
   return {
     residentExtraLiftOre: s.residentExtraLiftOre,
@@ -57,6 +63,8 @@ async function loadPricingData(): Promise<PricingData> {
     changeDeadlineHours: s.changeDeadlineHours,
     bookingHorizonDays: s.bookingHorizonDays,
     oneBookingPerBoat: s.oneBookingPerBoat,
+    englishEnabled: s.englishEnabled,
+    loginHistoryDays: s.loginHistoryDays,
     refundPolicy: s.refundPolicy,
     membershipFeeCheck: s.membershipFeeCheck,
     membershipFeeDueMonth: s.membershipFeeDueMonth,
@@ -110,6 +118,8 @@ const pricingArgs = z
       .max(24 * 14),
     bookingHorizonDays: z.number().int().min(7).max(400),
     oneBookingPerBoat: z.boolean(),
+    englishEnabled: z.boolean(),
+    loginHistoryDays: z.number().int().min(7).max(3650),
     refundPolicy: z.enum(["NONE", "FULL_BEFORE_DEADLINE"]),
     membershipFeeCheck: z.boolean(),
     membershipFeeDueMonth: z.number().int().min(1).max(12),
@@ -216,6 +226,8 @@ export const savePricing: SavePricing<
       data: JSON.parse(JSON.stringify(changes)),
     });
   });
+  // Emails follow the language setting.
+  await refreshTexts();
 };
 
 // ---------------------------------------------------------------------------

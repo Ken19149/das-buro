@@ -4,6 +4,7 @@ import { type AuthUser } from "wasp/auth";
 import {
   getCranes,
   getPriceInfo,
+  removeCrane,
   saveCrane,
   saveWeightOptions,
   useQuery,
@@ -15,6 +16,14 @@ import { DefaultLayout } from "../admin/layout/DefaultLayout";
 import { parseMetresToCm } from "../onboarding/schemas";
 import { bigInputClass, Field } from "../client/components/Field";
 import { Button } from "../client/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../client/components/ui/dialog";
 import { cn } from "../client/utils";
 import { formatKroner } from "../booking/format";
 import type { CraneRow } from "./admin";
@@ -108,14 +117,17 @@ export function CranesPage({ user }: { user: AuthUser }) {
                     })}
                   </p>
                 </div>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="h-12 text-base"
-                  onClick={() => setEditing(c.id)}
-                >
-                  {t("office.cranes.edit")}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    className="h-12 text-base"
+                    onClick={() => setEditing(c.id)}
+                  >
+                    {t("office.cranes.edit")}
+                  </Button>
+                  <RemoveCraneButton crane={c} />
+                </div>
               </div>
             </li>
           ),
@@ -142,6 +154,82 @@ export function CranesPage({ user }: { user: AuthUser }) {
 
       <WeightOptionsSection />
     </DefaultLayout>
+  );
+}
+
+function RemoveCraneButton({ crane }: { crane: CraneRow }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const blocked = crane.futureBookings > 0;
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="lg"
+        className="text-destructive h-12 text-base"
+        onClick={() => {
+          setFailed(false);
+          setOpen(true);
+        }}
+      >
+        {t("office.cranes.remove")}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-2xl">
+              {t("office.cranes.removeTitle", { name: crane.name })}
+            </DialogTitle>
+            <DialogDescription className="text-lg">
+              {blocked
+                ? t("office.cranes.removeBlocked", {
+                    count: crane.futureBookings,
+                  })
+                : t("office.cranes.removeText")}
+            </DialogDescription>
+          </DialogHeader>
+          {failed && (
+            <p role="alert" className="text-destructive text-lg font-medium">
+              {t("common.somethingWentWrong")}
+            </p>
+          )}
+          <DialogFooter className="flex flex-col gap-3 sm:flex-col">
+            {!blocked && (
+              <Button
+                variant="destructive"
+                size="lg"
+                className="h-14 text-lg"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setFailed(false);
+                  try {
+                    await removeCrane({ id: crane.id });
+                    setOpen(false);
+                  } catch {
+                    setFailed(true);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {t("office.cranes.removeYes")}
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="lg"
+              className="h-14 text-lg"
+              onClick={() => setOpen(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

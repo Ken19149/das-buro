@@ -37,6 +37,8 @@ function PricingForm({ data }: { data: PricingData }) {
     residentExtraLift: oreToKr(data.residentExtraLiftOre),
     freeLifts: String(data.freeLiftsPerYear),
     oneBooking: data.oneBookingPerBoat,
+    english: data.englishEnabled,
+    loginDays: String(data.loginHistoryDays),
     freeOff: data.freeLiftsInOffSeason,
     noShowFee: oreToKr(data.noShowFeeOre),
     deadline: String(data.changeDeadlineHours),
@@ -72,6 +74,7 @@ function PricingForm({ data }: { data: PricingData }) {
       freeLiftsPerYear: Number(f.freeLifts),
       changeDeadlineHours: Number(f.deadline),
       bookingHorizonDays: Number(f.horizon),
+      loginHistoryDays: Number(f.loginDays),
     };
     const cranePrices = cranes.map((c) => ({
       id: c.id,
@@ -91,6 +94,7 @@ function PricingForm({ data }: { data: PricingData }) {
         ...nums,
         freeLiftsInOffSeason: f.freeOff,
         oneBookingPerBoat: f.oneBooking,
+        englishEnabled: f.english,
         refundPolicy: f.refundPolicy,
         membershipFeeCheck: f.feeCheck,
         membershipFeeDueMonth: f.feeMonth,
@@ -301,10 +305,32 @@ function PricingForm({ data }: { data: PricingData }) {
           value={f.infoDa}
           onChange={(v) => set("infoDa", v)}
         />
-        <TextArea
-          label="English"
-          value={f.infoEn}
-          onChange={(v) => set("infoEn", v)}
+        {f.english && (
+          <TextArea
+            label="English"
+            value={f.infoEn}
+            onChange={(v) => set("infoEn", v)}
+          />
+        )}
+      </Section>
+
+      <Section
+        title={t("office.prices.system")}
+        hint={t("office.prices.systemHint")}
+      >
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-lg">
+          <input
+            type="checkbox"
+            className="size-6"
+            checked={f.english}
+            onChange={(e) => set("english", e.target.checked)}
+          />
+          {t("office.prices.english")}
+        </label>
+        <NumberField
+          label={t("office.prices.loginDays")}
+          value={f.loginDays}
+          onChange={(v) => set("loginDays", v)}
         />
       </Section>
 

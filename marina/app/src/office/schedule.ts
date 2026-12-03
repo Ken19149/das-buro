@@ -196,6 +196,7 @@ export const getWeekSchedule: GetWeekSchedule<void, WeekSchedule> = async (
 ) => {
   requireAdmin(context.user);
   const cranes = await prisma.crane.findMany({
+    where: { archivedAt: null },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     include: {
       templates: { orderBy: [{ weekday: "asc" }, { period: "asc" }] },

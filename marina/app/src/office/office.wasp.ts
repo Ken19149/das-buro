@@ -12,6 +12,7 @@ import {
 } from "./operations" with { type: "ref" };
 import {
   getCranes,
+  removeCrane,
   saveCrane,
   saveWeightOptions,
   setMembershipPaidYear,
@@ -56,6 +57,9 @@ export const officeSpec: Spec = [
   }),
   query(getCranes, {
     entities: ["Crane", "ScheduleTemplate", "Booking", "Block"],
+  }),
+  action(removeCrane, {
+    entities: ["Crane", "ScheduleTemplate", "Block", "AuditLog"],
   }),
   action(saveCrane, { entities: ["Crane", "ScheduleTemplate"] }),
   action(saveWeightOptions, { entities: ["Settings"] }),

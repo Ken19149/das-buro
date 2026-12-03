@@ -137,7 +137,20 @@ export const getDaySchedule: GetDaySchedule<
 
   const [cranes, templates, closures, blocks] = await Promise.all([
     prisma.crane.findMany({
-      where: { isActive: true },
+      // A removed or inactive crane still shows on days it has bookings.
+      where: {
+        OR: [
+          { isActive: true },
+          {
+            blocks: {
+              some: {
+                date: day,
+                bookings: { some: { status: { in: [...LIVE_STATUSES] } } },
+              },
+            },
+          },
+        ],
+      },
       orderBy: { sortOrder: "asc" },
     }),
     loadTemplates(prisma),
