@@ -55,6 +55,15 @@ services:
       PORT: "3001"
       WASP_WEB_CLIENT_URL: ${PUBLIC_URL}
       WASP_SERVER_URL: ${PUBLIC_URL}/api
+    # Watchdog: restarts the server if it stops answering (see watchdog.mjs).
+    volumes:
+      - ./watchdog.mjs:/watchdog.mjs:ro
+    healthcheck:
+      test: ["CMD", "node", "/watchdog.mjs"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 3m
     depends_on:
       db:
         condition: service_healthy

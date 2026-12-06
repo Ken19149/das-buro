@@ -184,7 +184,7 @@ Every container has `restart: unless-stopped` and Docker is enabled at boot, so 
 brings the system back by itself. All images are pinned to exact versions (node 24.23.0, postgres
 18.7, caddy 2.10.2, cloudflared 2026.12.0, Wasp 0.26.1, npm lock files), and nothing updates by
 itself: only `./marina.sh opdater` changes the running version, and it goes back to the previous images by
-itself if the new version does not start. Docker restarts a process that exits, not one that hangs.
+itself if the new version does not start. A server that hangs instead of crashing is handled by `watchdog.mjs`, the server's Docker health check: it asks `GET /api/health` (which also queries the database) every 30 s and, after three failures in a row (and not in the first 3 minutes after a start), kills the server process so Docker starts it again. No container gets the Docker socket for this. Tested by freezing the process: back in about 2 minutes.
 
 **Handing over a new version:** commit, then `./deploy/make-release.sh`. The package has no Git
 history, secrets or staging setup.

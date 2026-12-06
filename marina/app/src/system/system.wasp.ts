@@ -1,5 +1,6 @@
 import { action, api, page, query, route, type Spec } from "@wasp.sh/spec";
 
+import { healthCheck } from "./health" with { type: "ref" };
 import { SystemPage } from "./SystemPage" with { type: "ref" };
 import { RolesPage } from "./RolesPage" with { type: "ref" };
 import {
@@ -49,4 +50,5 @@ export const systemSpec: Spec = [
   action(restoreBackup, { entities: ["AuditLog"] }),
   api("GET", "/system/backups/download", downloadBackup, { auth: true }),
   api("POST", "/system/backups/upload", uploadBackup, { auth: true }),
+  api("GET", "/health", healthCheck, { auth: false }),
 ];

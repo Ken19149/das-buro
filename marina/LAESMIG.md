@@ -133,7 +133,7 @@ serveren af sig selv.
 4. **Gem en kopi af `deploy/production/.env` i adgangskodemanageren.** Uden den kan nøglerne på
    hjemmesiden og login med app ikke bruges efter en flytning til en ny server.
 
-Systemet starter nu af sig selv, også efter genstart af serveren, og går en del ned, starter den igen af sig selv. Intet opdaterer sig selv: systemet skifter kun version, når I kører `./marina.sh opdater`.
+Systemet starter nu af sig selv, også efter genstart af serveren, og går en del ned eller holder op med at svare, starter den igen af sig selv (efter cirka 2 minutter). Intet opdaterer sig selv: systemet skifter kun version, når I kører `./marina.sh opdater`.
 
 > Alle kommandoer herunder køres som brugeren `marina` i mappen `marina`:
 > `su - marina`, derefter `cd marina`.
