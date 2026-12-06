@@ -12,11 +12,12 @@ function normalizeEmail(data: unknown): string {
 
 export const getEmailUserFields = defineUserSignupFields({
   email: (data) => normalizeEmail(data),
-  // Emails listed in ADMIN_EMAILS become admins on signup (bootstrap for staff).
-  // Everyone else starts as a customer; admins can promote operators in the UI.
+  // Emails listed in ADMIN_EMAILS become system administrators on signup (the
+  // first person to set the system up). Everyone else starts as a customer;
+  // staff roles are given in the website.
   role: (data) => {
     const email = normalizeEmail(data);
     const admins = env.ADMIN_EMAILS.map((e) => e.toLowerCase());
-    return admins.includes(email) ? "ADMIN" : "CUSTOMER";
+    return admins.includes(email) ? "OWNER" : "CUSTOMER";
   },
 });

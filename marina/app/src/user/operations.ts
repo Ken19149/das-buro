@@ -7,9 +7,11 @@ import {
 } from "wasp/server/operations";
 import * as z from "zod";
 import { requireAdmin } from "../server/auth";
+import { canSetRole, ROLES } from "../shared/roles";
+import { notifyOwners, requireConfirmed, roleName } from "../system/guard";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 
-const roleSchema = z.enum(["CUSTOMER", "OPERATOR", "ADMIN"]);
+const roleSchema = z.enum(ROLES);
 
 const updateUserRoleInputSchema = z.object({
   id: z.string().nonempty(),
@@ -28,20 +30,44 @@ export const updateUserRole: UpdateUserRole<
   if (id === admin.id) {
     throw new HttpError(400, "You cannot change your own role");
   }
+  const target = await prisma.user.findUnique({ where: { id } });
+  if (!target || target.deletedAt) throw new HttpError(404, "User not found");
+  if (target.role === role) return target;
+  if (!canSetRole(admin, target, role))
+    throw new HttpError(403, "NOT_ALLOWED", { code: "NOT_ALLOWED" });
+  const staffChange =
+    role === "ADMIN" ||
+    role === "OWNER" ||
+    target.role === "ADMIN" ||
+    target.role === "OWNER";
+  if (staffChange) await requireConfirmed(admin.id);
 
-  const updated = await context.entities.User.update({
-    where: { id },
-    data: { role },
+  const updated = await prisma.$transaction(async (tx) => {
+    // There must always be a system administrator left.
+    if (target.role === "OWNER") {
+      const owners = await tx.user.count({
+        where: { role: "OWNER", deletedAt: null },
+      });
+      if (owners <= 1)
+        throw new HttpError(409, "LAST_OWNER", { code: "LAST_OWNER" });
+    }
+    const u = await tx.user.update({ where: { id }, data: { role } });
+    await tx.auditLog.create({
+      data: {
+        actorId: admin.id,
+        action: "user.role.update",
+        entityType: "User",
+        entityId: id,
+        data: { role, from: target.role },
+      },
+    });
+    return u;
   });
-  await prisma.auditLog.create({
-    data: {
-      actorId: admin.id,
-      action: "user.role.update",
-      entityType: "User",
-      entityId: id,
-      data: { role },
-    },
-  });
+  if (staffChange)
+    await notifyOwners(admin, "whatRole", {
+      user: target.fullName || target.email || `#${target.customerNumber}`,
+      role: roleName(role),
+    });
   return updated;
 };
 

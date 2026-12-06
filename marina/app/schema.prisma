@@ -24,8 +24,9 @@ generator client {
 
 enum Role {
   CUSTOMER // boat owner: books for themselves
-  OPERATOR // crane operator / harbour office: day view, book on behalf, mark done
-  ADMIN    // everything, incl. prices, seasons, schedules, members, settings
+  OPERATOR // crane operator: day view only
+  ADMIN    // harbour office: bookings, customers, members, prices, cranes, texts
+  OWNER    // system administrator: also roles, API keys, backups (see src/shared/roles.ts)
 }
 
 enum Language {
@@ -532,6 +533,16 @@ model AuditLog {
 
   @@index([entityType, entityId])
   @@index([createdAt])
+}
+
+// Connections the system administrator sets in the website (Stripe, Resend,
+// sender address). Secret values are encrypted (src/server/secrets.ts). Own
+// table, so they never travel with Settings, which pages read.
+model SystemSetting {
+  key         String   @id
+  value       String
+  updatedAt   DateTime @updatedAt
+  updatedById String?
 }
 
 // A text on a page or in an email that the office has changed. `key` is the

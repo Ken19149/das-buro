@@ -1,5 +1,5 @@
 import { HttpError } from "wasp/server";
-import { isAdmin, isStaff } from "../shared/roles";
+import { can, isAdmin, isStaff, type Permission } from "../shared/roles";
 
 type ContextUser = Parameters<typeof isStaff>[0];
 
@@ -23,5 +23,15 @@ export function requireAdmin<U extends NonNullable<ContextUser>>(
 ): U {
   const u = requireUser(user);
   if (!isAdmin(u)) throw new HttpError(403, "Admins only");
+  return u;
+}
+
+/** The user has the permission (see PERMISSIONS in src/shared/roles.ts). */
+export function requirePermission<U extends NonNullable<ContextUser>>(
+  user: U | null | undefined,
+  permission: Permission,
+): U {
+  const u = requireUser(user);
+  if (!can(u, permission)) throw new HttpError(403, "Not allowed");
   return u;
 }

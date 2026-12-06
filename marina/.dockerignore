@@ -1,0 +1,8 @@
+**/node_modules
+**/.wasp
+**/.env*
+**/.git
+.staging-build
+backups
+.opdatering
+deploy/staging

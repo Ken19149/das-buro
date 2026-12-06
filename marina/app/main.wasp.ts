@@ -8,7 +8,7 @@ import {
 } from "./src/env" with { type: "ref" };
 import { LandingPage } from "./src/landing-page/LandingPage" with { type: "ref" };
 import { serverMiddleware } from "./src/auth/loginLog" with { type: "ref" };
-import { setupServer } from "./src/server/texts" with { type: "ref" };
+import { setupServer } from "./src/server/setup" with { type: "ref" };
 import { seedDevData } from "./src/server/scripts/dbSeeds" with { type: "ref" };
 
 import { adminSpec } from "./src/admin/admin.wasp";
@@ -20,6 +20,7 @@ import { officeSpec } from "./src/office/office.wasp";
 import { onboardingSpec } from "./src/onboarding/onboarding.wasp";
 import { paymentSpec } from "./src/payment/payment.wasp";
 import { emailSender } from "./src/server/emailSender.wasp";
+import { systemSpec } from "./src/system/system.wasp";
 import { textsSpec } from "./src/texts/texts.wasp";
 import { userSpec } from "./src/user/user.wasp";
 
@@ -56,5 +57,6 @@ export default app({
     officeSpec,
     membershipSpec,
     textsSpec,
+    systemSpec,
   ],
 });

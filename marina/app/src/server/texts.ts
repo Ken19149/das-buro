@@ -29,13 +29,6 @@ export async function refreshTexts() {
   englishOn = settings?.englishEnabled ?? true;
 }
 
-/** Wasp server setup: a failure here must not stop the server. */
-export const setupServer = async () => {
-  await refreshTexts().catch((err) =>
-    console.error("Could not load changed texts:", err),
-  );
-};
-
 export const englishEnabled = () => englishOn;
 
 /** The user's language, or Danish while English is switched off. */

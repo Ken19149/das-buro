@@ -425,6 +425,8 @@ export const en = {
       log: "Activity log",
       toWebsite: "To the website",
       office: "Harbour office",
+      system: "System",
+      roles: "Roles and permissions",
     },
     day: {
       noShowFee: "No-show fee {{amount}} kr. (collect at office)",
@@ -634,6 +636,167 @@ export const en = {
       saved: "Saved.",
       invalid: "Please check the numbers and season names.",
     },
+    identity: {
+      title: "Confirm it's you",
+      intro:
+        "Changes to roles, keys and backups need a code from your authenticator app. The code lasts 10 minutes.",
+      code: "Code from the app",
+      confirm: "Confirm",
+      ok: "Confirmed. You can make changes until {{time}}.",
+      needApp:
+        "You need an authenticator app for this change. Set it up under My account, then come back here.",
+      toAccount: "Go to My account",
+      wrong: "The code doesn't match. Try the next code from the app.",
+      limit: "Too many wrong codes. Wait 15 minutes.",
+      required: "Confirm with a code from your app first (top of the page).",
+    },
+    system: {
+      title: "System",
+      intro:
+        "System administrators only. Every system administrator gets an email about each change here, and it goes in History.",
+      fromWebsite: "set on this page",
+      fromServer: "set on the server",
+      notSet: "Not set up",
+      unreadable:
+        "Some keys can't be read (the server's secret key is new). Enter them again: {{keys}}",
+      stripe: {
+        title: "Payments (Stripe)",
+        intro:
+          "Paste the secret key from the marina's own Stripe account (Developers → API keys). The system sets up the connection so Stripe can report payments.",
+        status: "Key: …{{last4}} ({{source}})",
+        live: "Real payments",
+        test: "TEST KEY: no real money",
+        webhookOk: "Stripe can report payments",
+        webhookMissing: "Stripe can't report payments yet",
+        newKey: "New secret key (sk_live_…)",
+        save: "Save and connect",
+        saved: "Saved. The connection to Stripe is set up.",
+        webhookFailed:
+          "The key is saved, but the system couldn't set up payment reports from Stripe ({{error}}). Create a webhook to {{url}} in Stripe and paste its secret below.",
+        webhookSecret: "Webhook secret (whsec_…)",
+        webhookSave: "Save webhook secret",
+        mobilePayOn: "MobilePay is on.",
+        mobilePayOff:
+          "MobilePay is not on. Turn it on in Stripe under Settings → Payment methods.",
+        invalid:
+          "Stripe rejected the key. Check that the whole key was copied.",
+      },
+      resend: {
+        title: "Email (Resend)",
+        intro:
+          "Paste a key from the marina's own Resend account (API Keys). The sender's domain must be verified in Resend.",
+        status: "Key: …{{last4}} ({{source}})",
+        newKey: "New key (re_…)",
+        save: "Save key",
+        saved: "Saved.",
+        domains: "Domains in Resend: {{list}}",
+        sendOnly: "The key works (sending only).",
+        invalid: "Resend rejected the key.",
+      },
+      sender: {
+        title: "Email sender",
+        address: "Sender address",
+        name: "Sender name",
+        save: "Save sender",
+        saved: "Saved.",
+        notVerified:
+          "The domain {{domain}} is not verified in Resend. No email can be sent until it is.",
+        test: "Send a test email to me",
+        testSent: "Sent to {{to}}. Check the inbox (and spam).",
+        testFailed: "The email couldn't be sent: {{error}}",
+      },
+      backup: {
+        title: "Backup",
+        intro:
+          "The system makes a backup every night at 3:30 and keeps them for {{days}} days. Backups made with the button, before a restore and before an update are kept.",
+        unavailable:
+          "Backups can't be managed from here on this server. Use ./marina.sh backup and ./marina.sh gendan.",
+        offsiteOk: "Copy outside the server: latest {{when}}.",
+        offsiteOld:
+          "The copy outside the server hasn't been made in the last 2 days.",
+        noOffsite:
+          "There is no copy outside the server. If the server breaks, the backups are gone. See LAESMIG.md.",
+        makeNow: "Make a backup now",
+        made: "Backup made: {{name}}",
+        busy: "Another backup or restore is running. Try again shortly.",
+        failed: "It failed. See the server log (./marina.sh log backup).",
+        list: "Backups on the server",
+        none: "No backups yet.",
+        file: "Backup",
+        when: "Made",
+        size: "Size",
+        download: "Download",
+        restore: "Restore",
+        kinds: {
+          nightly: "Nightly backup",
+          manual: "Made with the button",
+          beforeRestore: "Before a restore",
+          beforeUpdate: "Before an update",
+          setup: "At setup",
+          uploaded: "Uploaded",
+          other: "Backup",
+        },
+        upload: "Upload a backup (from another server)",
+        uploadHint:
+          "A .dump file from the Download button or the backups folder. It is added to the list and can then be restored.",
+        uploading: "Uploading …",
+        uploaded: "Uploaded: {{name}}",
+        notABackup: "The file is not a backup from this system.",
+        restoreTitle: "Restore {{when}}",
+        restoreWarning:
+          "ALL current data (bookings, customers, prices, users) is replaced with the data in this backup. Everything that happened since is lost. The system first backs up the current data, so you can undo by restoring that.",
+        restoreType: "Type GENDAN to continue",
+        restoreConfirm: "Restore now",
+        restoring:
+          "Restoring … This can take a few minutes. Don't close the page.",
+        restored:
+          "The data is restored. The system restarts and the page reloads shortly. You may have to log in again.",
+        newer:
+          "The backup is from a newer version of the system and can't be restored here. Update the system first.",
+        restoreFailed:
+          "The restore failed. Nothing was changed. See the server log (./marina.sh log backup).",
+      },
+    },
+    roles: {
+      title: "Roles and permissions",
+      intro:
+        "Each user has one role. A role can do everything the roles before it can, and a bit more.",
+      can: "Can",
+      cannot: "Can't",
+      staff: "Staff",
+      appOn: "Logs in with app",
+      appOff: "Approves logins by email",
+      noStaff: "None.",
+      descriptions: {
+        CUSTOMER: "Books and pays for their own boats.",
+        OPERATOR:
+          "The crane operator: sees the day view and marks lifts as done or no-show.",
+        ADMIN:
+          "The harbour office: bookings, customers, memberships, prices, cranes and texts. Can make a user crane operator.",
+        OWNER:
+          "The one or few responsible for the system: give the office role, enter the Stripe and email keys and restore backups. Must use an authenticator app.",
+      },
+      permissions: {
+        own_book: "Book and pay for own boats",
+        day_view: "See the day view, mark done/no-show, write notes",
+        office_book: "Book for customers and cancel any booking",
+        office_customers: "See and edit customers, boats and memberships",
+        office_settings:
+          "Change prices, rules, cranes, week schedule and texts",
+        office_log: "See the history and login log",
+        users_operator: "Make a user crane operator (and back)",
+        users_resetOperatorApp: "Reset a crane operator's login with app",
+        users_staffRoles:
+          "Give or remove the office and system administrator roles, remove staff",
+        users_resetStaffApp:
+          "Reset login with app for office staff and system administrators",
+        system_keys: "Enter the Stripe and email keys, change the sender",
+        system_backup: "Make, download, upload and restore backups",
+      },
+      safety: "Safety",
+      safetyList:
+        "Changes marked 🔒 need a code from the authenticator app.\nEvery system administrator gets an email about them, and they are in History.\nThe last system administrator can't be removed, and nobody can change their own role.\nBefore a restore the system always backs up the current data.",
+    },
     log: {
       device: "Device",
       place: "Place",
@@ -652,6 +815,7 @@ export const en = {
         pricing: "Prices and rules",
         text: "Texts",
         login: "Login and logout",
+        system: "System and security",
       },
       oneUser: "Showing one user only",
       empty: "Nothing yet.",
@@ -704,6 +868,18 @@ export const en = {
         schedule_day_close: "Closed a half-day",
         schedule_day_reset: "Day back to weekly schedule",
         pricing_update: "Changed prices/rules",
+        system_stripe: "Changed the Stripe connection",
+        system_stripeWebhook: "Entered a Stripe webhook secret",
+        system_resend: "Changed the email connection",
+        system_sender: "Changed the email sender",
+        system_backup: "Made a backup",
+        system_download: "Downloaded a backup",
+        system_upload: "Uploaded a backup",
+        system_restore: "Restored data from a backup",
+        auth_totp_enable: "Turned on login with app",
+        auth_totp_disable: "Turned off login with app",
+        auth_totp_reset: "Reset login with app",
+        auth_totp_recoveryCodeUsed: "Used a recovery code",
       },
     },
     weights: {
@@ -817,8 +993,21 @@ export const en = {
       customerNumber: "Customer no.",
       userId: "User ID",
       created: "Created",
-      totpOn:
-        "Logs in with a code from an app. If they have lost their phone and recovery codes, you can reset it. Logins are then approved by email again.",
+      loginSecurity: "Login security",
+      totpOn: "Logs in with a password and a code from an authenticator app.",
+      totpOff:
+        "Logs in with a password and approves each login through a link by email. The staff member can turn on login with app under My account.",
+      totpResetHint:
+        "If the staff member lost their phone and recovery codes, reset it. They then approve logins by email, can set up the app again and get an email about it.",
+      totpResetDone: "Reset. The staff member got an email about it.",
+      totpResetOwnerOnly:
+        "Only a system administrator can reset login with app for office staff and system administrators.",
+      roleNeedsCode:
+        "This change needs a code from your authenticator app. Confirm below and try again.",
+      lastOwner: "There must always be at least one system administrator.",
+      staffOwnerOnly:
+        "Only a system administrator can remove office staff or a system administrator.",
+      allRoles: "See all roles",
       totpReset: "Reset app login",
       totpResetConfirm: "Yes, reset",
       idHint:
@@ -884,7 +1073,8 @@ export const en = {
       roles: {
         CUSTOMER: "Customer",
         OPERATOR: "Crane operator",
-        ADMIN: "Admin (office)",
+        ADMIN: "Office",
+        OWNER: "System administrator",
       },
       allRoles: "All roles",
       search: "Search name, email, phone or customer no.",

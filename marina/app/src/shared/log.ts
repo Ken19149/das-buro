@@ -9,4 +9,5 @@ export const LOG_CATEGORIES = [
   "pricing",
   "text",
   "login",
+  "system",
 ] as const;

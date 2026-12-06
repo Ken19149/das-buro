@@ -8,7 +8,6 @@ import {
   removeUser,
   setMembershipPaidYear,
   setUserMembership,
-  updateUserRole,
   useQuery,
 } from "wasp/client/operations";
 import { Button } from "../../../client/components/ui/button";
@@ -24,8 +23,8 @@ import { cn } from "../../../client/utils";
 import { useDebounce } from "../../../client/hooks/useDebounce";
 import { LoadingSpinner } from "../../layout/LoadingSpinner";
 
-type Role = "CUSTOMER" | "OPERATOR" | "ADMIN";
-const ROLES: Role[] = ["CUSTOMER", "OPERATOR", "ADMIN"];
+type Role = "CUSTOMER" | "OPERATOR" | "ADMIN" | "OWNER";
+const ROLES: Role[] = ["CUSTOMER", "OPERATOR", "ADMIN", "OWNER"];
 
 export function UsersTable() {
   const { t } = useTranslation();
@@ -197,24 +196,6 @@ export function UsersTable() {
                         date: new Date(u.deletedAt).toLocaleDateString("da-DK"),
                       })}
                     </span>
-                  ) : me?.id !== u.id ? (
-                    <Select
-                      value={u.role}
-                      onValueChange={(role) =>
-                        updateUserRole({ id: u.id, role: role as Role })
-                      }
-                    >
-                      <SelectTrigger className="h-11 w-44 text-base">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ROLES.map((r) => (
-                          <SelectItem key={r} value={r}>
-                            {t(`office.users.roles.${r}`)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
                   ) : (
                     t(`office.users.roles.${u.role}`)
                   )}
@@ -316,7 +297,13 @@ export function RemoveUserButton({
               setErrorKey(
                 code === "HAS_UPCOMING_BOOKINGS"
                   ? "office.users.hasBookings"
-                  : "common.somethingWentWrong",
+                  : code === "IDENTITY_REQUIRED" || code === "APP_REQUIRED"
+                    ? "office.userPage.roleNeedsCode"
+                    : code === "NOT_ALLOWED"
+                      ? "office.userPage.staffOwnerOnly"
+                      : code === "LAST_OWNER"
+                        ? "office.userPage.lastOwner"
+                        : "common.somethingWentWrong",
               );
               setBusy(false);
             }

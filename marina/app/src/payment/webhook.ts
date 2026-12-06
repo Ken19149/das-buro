@@ -1,12 +1,13 @@
 import { Prisma } from "@prisma/client";
 import express from "express";
 import type Stripe from "stripe";
-import { env, prisma, type MiddlewareConfigFn } from "wasp/server";
+import { prisma, type MiddlewareConfigFn } from "wasp/server";
 import type { StripeWebhook } from "wasp/server/api";
 import { sendBookingConfirmation } from "../booking/emails";
 import { compactBlock, lockBlock } from "../booking/queue";
 import { refundPayment } from "./refunds";
 import { stripe } from "./stripe";
+import { webhookSecret } from "../system/connections";
 
 /** Stripe signs the raw body, so this route must not JSON-parse it. */
 export const stripeWebhookMiddleware: MiddlewareConfigFn = (
@@ -36,7 +37,7 @@ export const stripeWebhook: StripeWebhook = async (req, res) => {
     event = stripe.webhooks.constructEvent(
       req.body,
       signature,
-      env.STRIPE_WEBHOOK_SECRET,
+      webhookSecret(),
     );
   } catch (err) {
     console.error("Stripe webhook signature check failed:", err);
