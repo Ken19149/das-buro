@@ -430,6 +430,7 @@ function kindOf(name: string) {
 
 const fmtWhen = (ms: number) =>
   new Date(ms).toLocaleString("da-DK", {
+    timeZone: "Europe/Copenhagen",
     dateStyle: "medium",
     timeStyle: "short",
   });

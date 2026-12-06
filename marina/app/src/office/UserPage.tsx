@@ -99,7 +99,11 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
           <dt className="text-muted-foreground">
             {t("office.userPage.created")}
           </dt>
-          <dd>{new Date(u.createdAt).toLocaleDateString("da-DK")}</dd>
+          <dd>
+            {new Date(u.createdAt).toLocaleDateString("da-DK", {
+              timeZone: "Europe/Copenhagen",
+            })}
+          </dd>
           <dt className="text-muted-foreground">{t("office.users.role")}</dt>
           <dd>
             <RoleField u={u} me={me} />
@@ -119,7 +123,9 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
         {u.deletedAt && (
           <p className="bg-muted mt-4 rounded-md p-4 text-lg font-medium">
             {t("office.userPage.removed", {
-              date: new Date(u.deletedAt).toLocaleDateString("da-DK"),
+              date: new Date(u.deletedAt).toLocaleDateString("da-DK", {
+                timeZone: "Europe/Copenhagen",
+              }),
             })}
           </p>
         )}
@@ -301,7 +307,9 @@ function StatusText({ b }: { b: UserBooking }) {
             ? t("office.userPage.byStaff", { name: b.cancelledBy })
             : null}
         {b.cancelledAt &&
-          ` · ${new Date(b.cancelledAt).toLocaleDateString("da-DK")}`}
+          ` · ${new Date(b.cancelledAt).toLocaleDateString("da-DK", {
+            timeZone: "Europe/Copenhagen",
+          })}`}
       </div>
     </span>
   );

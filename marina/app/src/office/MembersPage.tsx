@@ -82,7 +82,9 @@ function FeeClaimCard({ claim: c }: { claim: FeeClaimRow }) {
         {t("office.feeClaims.claimed", {
           year: c.year,
           n: c.memberNumber ?? "—",
-          date: new Date(c.createdAt).toLocaleDateString("da-DK"),
+          date: new Date(c.createdAt).toLocaleDateString("da-DK", {
+            timeZone: "Europe/Copenhagen",
+          }),
         })}
       </div>
       {c.message && (

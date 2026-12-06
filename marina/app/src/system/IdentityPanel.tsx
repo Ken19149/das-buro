@@ -42,6 +42,7 @@ export function IdentityPanel() {
         <LockOpen className="mr-2 inline size-5" aria-hidden />
         {t("office.identity.ok", {
           time: new Date(status.unlockedUntil!).toLocaleTimeString("da-DK", {
+            timeZone: "Europe/Copenhagen",
             hour: "2-digit",
             minute: "2-digit",
           }),

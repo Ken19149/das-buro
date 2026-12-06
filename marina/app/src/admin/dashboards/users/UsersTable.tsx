@@ -112,7 +112,9 @@ export function UsersTable() {
               <span className="flex flex-wrap gap-x-3">
                 {u.deletedAt ? (
                   t("office.users.removedOn", {
-                    date: new Date(u.deletedAt).toLocaleDateString("da-DK"),
+                    date: new Date(u.deletedAt).toLocaleDateString("da-DK", {
+                      timeZone: "Europe/Copenhagen",
+                    }),
                   })
                 ) : (
                   <>
@@ -193,7 +195,10 @@ export function UsersTable() {
                   {u.deletedAt ? (
                     <span className="text-muted-foreground">
                       {t("office.users.removedOn", {
-                        date: new Date(u.deletedAt).toLocaleDateString("da-DK"),
+                        date: new Date(u.deletedAt).toLocaleDateString(
+                          "da-DK",
+                          { timeZone: "Europe/Copenhagen" },
+                        ),
                       })}
                     </span>
                   ) : (
