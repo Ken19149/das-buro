@@ -31,6 +31,10 @@ Alt kører på én Linux-server i Docker. Marinaen ejer serveren og alle konti.
 Serveren har ingen åbne døre mod internettet. Den ringer selv op til Cloudflare gennem en tunnel.
 Kort- og MobilePay-oplysninger kommer aldrig ind på serveren.
 
+**Tid:** hjemmesiden viser altid dansk tid (med sommertid), uanset hvor serveren står, og hvad
+uret på ens computer er sat til. Serverens egen tidszone skal ikke indstilles. Telefonen med
+login-appen skal blot have automatisk tid slået til.
+
 ## Opsætning
 
 Regn med en halv dag, plus ventetid på at Stripe godkender marinaen.
@@ -227,38 +231,38 @@ Den, der har adgang til serveren, kan alt. Giv kun få personer den adgang.
 Systemet passer sig selv. Priser, åbningstider, kraner, tekster og personale styres på
 hjemmesiden, nøgler og backups under **System**.
 
+Går systemet ned, starter det selv igen. Holder serveren op med at svare uden at gå ned, genstarter
+en vagthund (watchdog) den efter cirka 2 minutter. Efter en genstart af hele serveren starter alt
+af sig selv.
+
+Hver kommando har også et engelsk navn (i parentes). `./marina.sh hjaelp` (`help`) viser dem alle.
+
 | Kommando | Hvad den gør |
 |---|---|
-| `./marina.sh tjek` | Undersøger alt og siger, hvad der er galt. Gør ingen skade |
+| `./marina.sh tjek` (`check`) | Undersøger alt og siger, hvad der er galt. Gør ingen skade |
 | `./marina.sh status` | Viser, hvad der kører |
 | `./marina.sh log` | Viser loggen. Stop med Ctrl+C. `log server` viser kun én del |
 | `./marina.sh start` / `stop` | Starter eller stopper. Data bevares |
 | `./marina.sh backup` | Tager en backup nu (det kan også gøres under **System**) |
-| `./marina.sh gendan FIL` | Erstatter alle data med en backup (det kan også gøres under **System**) |
-| `./marina.sh opdater [PAKKE]` | Installerer en ny version |
-| `./marina.sh byg` | Bygger igen efter ændring af adresse eller søgemaskiner |
-| `./marina.sh nulstil-app E-MAIL` | Slår login med app fra for én konto |
-| `./marina.sh systemansvarlig E-MAIL` | Gør en konto systemansvarlig |
+| `./marina.sh gendan FIL` (`restore`) | Erstatter alle data med en backup (det kan også gøres under **System**) |
+| `./marina.sh opdater [PAKKE]` (`update`) | Installerer en ny version |
+| `./marina.sh byg` (`build`) | Bygger igen efter ændring af adresse eller søgemaskiner |
+| `./marina.sh nulstil-app E-MAIL` (`reset-app`) | Slår login med app fra for én konto |
+| `./marina.sh systemansvarlig E-MAIL` (`make-owner`) | Gør en konto systemansvarlig |
+| `./setup.sh` (`./marina.sh opsaet` / `setup`) | Første opsætning |
 
 | Hvornår | Gør |
 |---|---|
 | Hver uge | `./marina.sh tjek` |
 | Hver måned | Opdatér serveren som root: `apt update && apt upgrade -y && reboot`. Kør `./marina.sh tjek` bagefter |
-| Hver 3. måned | Gendan en backup på prøve. Hent nye udgaver af database og tunnel (se herunder) |
+| Hver 3. måned | Gendan en backup på prøve |
 | Før hver sæson | Tjek priser, sæsoner og åbningstider. Lav en prøvebooking |
 | Hvert år | Forny domænet. Gennemgå **Roller og rettigheder**: hvem er kontor og systemansvarlig? Tjek, at betalingskort hos udbyderne ikke er udløbet |
 
-Nye udgaver af database og tunnel:
-
-```bash
-./marina.sh backup
-cd deploy/production
-docker compose --profile tunnel pull db cloudflared
-cd ../.. && ./marina.sh start
-```
-
-Skift **aldrig** selv PostgreSQL 18 ud med et højere tal i `compose.yml`. Databasen kan så ikke
-åbnes.
+Alle dele kører i en fast, afprøvet version, og intet opdaterer sig selv. Nye udgaver af database,
+webserver og tunnel kommer med en ny version af systemet ([Opdatering](#opdatering)). Ret **aldrig**
+selv versionsnumrene i `compose.yml` eller `Dockerfile`: et højere hovednummer for PostgreSQL (18)
+kan ikke åbne databasen.
 
 ## Backup
 
@@ -345,7 +349,8 @@ rettelserne.
    adgangskodemanageren). Stop derefter: `./marina.sh stop`.
 2. Nye server: trin 3, og hent systemet som i trin 4.
 3. Læg `.env` i `deploy/production/`, og kør `./setup.sh` (bruger de gamle svar, ingen spørgsmål).
-4. Læg backuppen i `backups/`, og kør `./marina.sh gendan backups/FIL.dump`, derefter
+4. Gendan backuppen: log ind og vælg **System → Backup → Læg en backup op**, derefter **Gendan**.
+   Eller læg filen i `backups/`, og kør `./marina.sh gendan backups/FIL.dump`. Kør til sidst
    `./marina.sh tjek`.
 
 Med den gamle `.env` virker alt som før: nøglerne på hjemmesiden, login med app og alle logins.
@@ -362,7 +367,7 @@ Kør altid først `./marina.sh tjek`.
 | Problem | Gør |
 |---|---|
 | Siden kan ikke åbnes, men `tjek` siger, at systemet svarer | Cloudflare: `./marina.sh log cloudflared`. Findes tunnelen, og er ruten `http://web:80`? Se også cloudflarestatus.com |
-| Siden åbner, men viser ingen data | `./marina.sh log server`, derefter `./marina.sh start` |
+| Siden åbner, men viser ingen data | Vent 2 minutter (vagthunden genstarter selv serveren). Ellers `./marina.sh log server`, derefter `./marina.sh start`. Står der `[watchdog]` i loggen tit, så send loggen til udvikleren |
 | Ingen e-mails | **System → Send en test-e-mail til mig** viser fejlen. Se også Resend → **Emails**: er domænet Verified, og er dagens grænse nået? Personale med **Login med app** kan stadig logge ind |
 | Betalt, men bookingen er ikke bekræftet | Stripe → **Webhooks** → fejlede leveringer → **Resend**. Står der »signature« i loggen, så indsæt Stripe-nøglen igen under **System** (det laver en ny webhook) |
 | MobilePay vises ikke | Stripe → **Settings → Payment methods** → MobilePay |

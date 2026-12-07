@@ -127,6 +127,15 @@ definitions are in `app/schema.prisma`.
 | Resend | Recipient addresses and the emails sent |
 | Cloudflare | Passes all web traffic through |
 
+### Time zones
+
+Moments are stored in UTC. The booking rules (opening hours, deadlines, "today") use
+`Settings.timeZone` (default `Europe/Copenhagen`, not editable in the website). Everything shown to
+people is formatted in `Europe/Copenhagen`, whatever the browser's or the server's time zone, so a
+laptop set to another country still sees Danish times. The containers run in UTC except the backup
+service (`TZ: Europe/Copenhagen`, so the nightly backup runs at night in Denmark). Authenticator
+codes depend only on the phone's clock being correct.
+
 ### Who can do what
 
 | Role | Access | Login |
@@ -160,17 +169,18 @@ entered by a system administrator in the website (**System**, `app/src/system/`)
 webhook through the Stripe API. Keys in `.env` still work as a fallback (dev and staging use them).
 Every email, Wasp's own included, goes through `emailSender.send`, which `connections.ts` replaces
 at startup to read the key and sender at send time; with no key it logs the email instead (so the
-first signup can be confirmed). Everything else goes through `marina.sh`:
+first signup can be confirmed). Everything else goes through `marina.sh`. Commands are Danish (for Holbæk's IT person), each has
+an English alias: `setup`, `check`, `restore`, `update`, `build`, `make-owner`, `reset-app`, `help`.
 
 | Command | Does |
 |---|---|
-| `./setup.sh` (= `./marina.sh opsaet`) | Offers to install Docker; asks three things (address, the first system administrator's email, Cloudflare tunnel token); generates the other secrets into `deploy/production/.env`; builds, starts, loads `initial-data.sql` into an empty database, makes the first backup |
-| `./marina.sh tjek` | Checks containers, public address, that the keys are set (keys in `.env` are also tested against Resend/Stripe), backups, disk |
-| `./marina.sh backup` / `gendan FILE` | Backup now / replace all data with a backup (the current data is saved first) |
-| `./marina.sh opdater [PACKAGE]` | Build new version, stop, back up, start. If it isn't healthy: old images **and** the data from just before are put back. Without a package: `git pull` |
-| `./marina.sh byg` | Rebuild after changing `PUBLIC_URL` or `ALLOW_SEARCH_ENGINES` (built in) |
-| `./marina.sh systemansvarlig EMAIL`, `nulstil-app EMAIL` | Make an account `OWNER` / turn off its authenticator app, for when nobody can get in |
-| `./marina.sh start`, `stop`, `status`, `log` | The usual |
+| `./setup.sh` (= `./marina.sh opsaet` / `setup`) | Offers to install Docker; asks three things (address, the first system administrator's email, Cloudflare tunnel token); generates the other secrets into `deploy/production/.env`; builds, starts, loads `initial-data.sql` into an empty database, makes the first backup |
+| `./marina.sh tjek` (`check`) | Checks containers, public address, that the keys are set (keys in `.env` are also tested against Resend/Stripe), backups, disk |
+| `./marina.sh backup` / `gendan FILE` (`restore`) | Backup now / replace all data with a backup (the current data is saved first) |
+| `./marina.sh opdater [PACKAGE]` (`update`) | Build new version, stop, back up, start. If it isn't healthy: old images **and** the data from just before are put back. Without a package: `git pull` |
+| `./marina.sh byg` (`build`) | Rebuild after changing `PUBLIC_URL` or `ALLOW_SEARCH_ENGINES` (built in) |
+| `./marina.sh systemansvarlig EMAIL` (`make-owner`), `nulstil-app EMAIL` (`reset-app`) | Make an account `OWNER` / turn off its authenticator app, for when nobody can get in |
+| `./marina.sh start`, `stop`, `status`, `log [PART]` | The usual |
 
 | In `deploy/production/` | |
 |---|---|
@@ -178,13 +188,20 @@ first signup can be confirmed). Everything else goes through `marina.sh`:
 | `Dockerfile` | `wasp build` and the website build, then small server and web images. Keep its Wasp version in step with `main.wasp.ts` |
 | `initial-data.sql` | Holbæk's prices, seasons, cranes and weekly hours. No people. Replace it for another marina |
 | `backup/` | Nightly `pg_dump`, checked, kept 30 days; optional encrypted copy to S3 storage (Cloudflare R2). `service.py`: internal HTTP service (port 8099, `BACKUP_TOKEN`) that the System page uses to list, make, download, upload and restore backups. A restore goes into a new database, is refused if the backup has migrations this version doesn't, then the databases are swapped by renaming and the server restarts (migrations run on start) |
+| `watchdog.mjs` | The server's Docker health check: restarts a server that hangs (below) |
 | `env.example` | All settings, explained |
 
 Every container has `restart: unless-stopped` and Docker is enabled at boot, so a crash or a reboot
-brings the system back by itself. All images are pinned to exact versions (node 24.23.0, postgres
-18.7, caddy 2.10.2, cloudflared 2026.12.0, Wasp 0.26.1, npm lock files), and nothing updates by
-itself: only `./marina.sh opdater` changes the running version, and it goes back to the previous images by
-itself if the new version does not start. A server that hangs instead of crashing is handled by `watchdog.mjs`, the server's Docker health check: it asks `GET /api/health` (which also queries the database) every 30 s and, after three failures in a row (and not in the first 3 minutes after a start), kills the server process so Docker starts it again. No container gets the Docker socket for this. Tested by freezing the process: back in about 2 minutes.
+brings the system back by itself. A server that hangs instead of crashing is handled by
+`watchdog.mjs`: it asks `GET /api/health` (which also queries the database) every 30 s and, after
+three failures in a row (not in the first 3 minutes after a start), kills the server process so
+Docker starts it again. No container gets the Docker socket for this.
+
+All images are pinned to exact versions (node 24.23.0, postgres 18.7, caddy 2.10.2, cloudflared
+2026.12.0, Wasp 0.26.1, npm lock files), and nothing updates by itself: only `./marina.sh opdater`
+changes the running version, and it goes back to the previous images (and data) by itself if the
+new version does not start. To move a base image on, change its pin here and in
+`deploy/staging/compose.yml`, test on staging, and ship it as a new version.
 
 **Handing over a new version:** commit, then `./deploy/make-release.sh`. The package has no Git
 history, secrets or staging setup.
@@ -195,7 +212,9 @@ on a fresh copy: `./setup.sh` with three answers, first signup confirmed from th
 staff login approval, authenticator app, System page backup/download/upload/restore (server
 restarts, data back, still logged in), refusal of a non-backup file and of a backup from a newer
 version, `marina.sh gendan`, `nulstil-app`, `systemansvarlig`. Not tested: a real Cloudflare tunnel,
-upload to R2, saving live Stripe and Resend keys on the System page (only invalid keys).
+upload to R2, saving live Stripe and Resend keys on the System page (only invalid keys). Tested on
+2026-12-06: the watchdog, by freezing the server process (`kill -STOP`): restarted and answering
+again after 121 s.
 
 ### Known limitations
 
@@ -330,8 +349,11 @@ npm run staging:logs      # follow server/web/db logs
 ```
 
 - `deploy/staging/compose.yml`: `web` (Caddy: website + `/api` proxy, port 3000 for the
-  Cloudflare tunnel), `server` (image from `wasp build`, runs migrations on start), `db`
-  (own Postgres volume, separate from dev).
+  Cloudflare tunnel), `server` (image from `wasp build`, runs migrations on start, same
+  watchdog as production), `db` (own Postgres volume, separate from dev), `backup` (the
+  production backup service; files in `.staging-backups/`).
+- Staging is built from your working copy, uncommitted changes included: commit first if staging
+  should match a known version.
 - `deploy/staging/.env.staging`: secrets (copy from `.env.staging.example`, never commit).
 - `deploy/staging/deploy.sh` builds from a snapshot copy in `.staging-build/`, so it can run
   while the dev server is running. Website assets are content-hashed and kept for 14 days,
@@ -367,7 +389,22 @@ endpoint with the same four `checkout.session.*` events.
 
 Test payments: on Stripe's MobilePay test page, choose "Authorize test payment" (or "Fail").
 
-## Project layout (app/src)
+## Project layout
+
+```
+marina/
+├── setup.sh, marina.sh     Production install and operations (Danish, English aliases)
+├── LAESMIG.md              Operations guide for the marina's IT person (Danish)
+├── docker-compose.yml      Always-on dev environment (dev DB, `wasp start`, Stripe listener)
+├── app/                    The Wasp app: main.wasp.ts, schema.prisma, migrations/, src/
+└── deploy/
+    ├── production/         compose.yml, Dockerfile, Caddyfile, watchdog.mjs, backup/, env.example, initial-data.sql
+    ├── staging/            deploy.sh, compose.yml, Caddyfile, .env.staging (not in git)
+    ├── dev/Dockerfile      Image for the dev container
+    └── make-release.sh     Release package from the committed code
+```
+
+### app/src
 
 | Folder | What |
 |---|---|
@@ -380,7 +417,7 @@ Test payments: on Stripe's MobilePay test page, choose "Authorize test payment" 
 | `membership/` | Yearly fee: status, "I have paid" and its approval |
 | `user/` | Account page, user queries and role management |
 | `shared/roles.ts` | Roles and the `PERMISSIONS` table; server-side guards are in `server/auth.ts` |
-| `system/` | System page: connections (API keys), backups, roles page, app-code guard and owner emails |
+| `system/` | System page: connections (API keys), backups, roles page, app-code guard and owner emails, `GET /health` |
 | `server/scripts/dbSeeds.ts` | Dev seed data (placeholders, never for production) |
 | `../schema.prisma` | Data model; read its header comments for the conventions |
 

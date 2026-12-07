@@ -397,29 +397,42 @@ cmd_tjek() {
 
 hjaelp() {
   cat <<'EOF'
-Brug: ./marina.sh KOMMANDO
+Brug: ./marina.sh KOMMANDO      (de engelske navne i [ ] virker også / English names work too)
 
-  opsaet           Sæt systemet op første gang (det samme som ./setup.sh)
-  tjek             Undersøg, om alt virker (gør ingen skade)
-  start | stop     Start eller stop systemet (data bevares)
-  status           Vis, hvad der kører
-  log [DEL]        Se loggen (DEL: server, web, db, backup, cloudflared). Stop med Ctrl+C
-  backup           Tag en backup nu
-  gendan FIL       Erstat alle data med en backup
-  opdater [PAKKE]  Installér en ny version (tager backup og går selv tilbage ved fejl)
-  byg              Byg igen efter ændring af adresse eller søgemaskiner
+  opsaet    [setup]          Sæt systemet op første gang (det samme som ./setup.sh)
+  tjek      [check]          Undersøg, om alt virker (gør ingen skade)
+  start | stop               Start eller stop systemet (data bevares)
+  status                     Vis, hvad der kører
+  log [DEL]                  Se loggen (DEL: server, web, db, backup, cloudflared). Stop med Ctrl+C
+  backup                     Tag en backup nu
+  gendan    [restore] FIL    Erstat alle data med en backup
+  opdater   [update] [PAKKE] Installér en ny version (tager backup og går selv tilbage ved fejl)
+  byg       [build]          Byg igen efter ændring af adresse eller søgemaskiner
 
 Hvis ingen kan komme ind på hjemmesiden:
-  systemansvarlig E-MAIL   Gør kontoen til systemansvarlig
-  nulstil-app E-MAIL       Slå login med app fra (mistet telefon og reservekoder)
+  systemansvarlig [make-owner] E-MAIL  Gør kontoen til systemansvarlig
+  nulstil-app     [reset-app]  E-MAIL  Slå login med app fra (mistet telefon og reservekoder)
+
+  hjaelp    [help]           Vis denne hjælp
 EOF
 }
 
 main() {
   local c="${1:-}"; shift || true
+  # English names for the commands.
+  case "$c" in
+    setup) c=opsaet ;;
+    check) c=tjek ;;
+    restore) c=gendan ;;
+    update) c=opdater ;;
+    build) c=byg ;;
+    make-owner) c=systemansvarlig ;;
+    reset-app) c=nulstil-app ;;
+  esac
   case "$c" in
     opsaet|tjek|start|stop|status|log|backup|gendan|opdater|byg|systemansvarlig) "cmd_$c" "$@" ;;
     nulstil-app) cmd_nulstil_app "$@" ;;
+    hjaelp|help|-h|--help) hjaelp ;;
     *) hjaelp; [ -z "$c" ] || exit 1 ;;
   esac
 }
