@@ -7,7 +7,7 @@ Built with [Wasp](https://wasp.sh) (React + Node + Prisma + Postgres), started f
 The app lives in [`app/`](app/).
 
 - [System overview](#system-overview): what it consists of and how it connects
-- [Running and maintaining it](#running-and-maintaining-it): accounts, backups, deploys, problems
+- [Running and maintaining it](#running-and-maintaining-it): the live system (Danish guide: [LAESMIG.md](LAESMIG.md))
 - [How booking works](#how-booking-works-domain-summary)
 - [Local development](#local-development)
 - [Payments](#payments-mobilepay-via-stripe-checkout)
@@ -25,8 +25,9 @@ flowchart TB
   cf["Cloudflare<br/>DNS, HTTPS, tunnel"]
 
   subgraph machine["One Linux machine"]
-    tunnel["cloudflared<br/>system service"]
-    subgraph docker["Docker Compose: holbaek-marina-staging"]
+    subgraph docker["Docker Compose: marina"]
+      tunnel["cloudflared<br/>tunnel"]
+      backup["backup<br/>every night"]
       web["web: Caddy<br/>website files, forwards /api"]
       server["server: Wasp, Node.js<br/>API, rules, background jobs"]
       db[("db: PostgreSQL 18<br/>all data, job queue")]
@@ -39,7 +40,8 @@ flowchart TB
   customer -->|HTTPS| cf
   staff -->|HTTPS| cf
   cf <-->|"tunnel, opened from inside"| tunnel
-  tunnel -->|"localhost:3000"| web
+  tunnel --> web
+  backup --> db
   web -->|"/api to port 3001"| server
   server --> db
   server -->|"checkout, refunds"| stripe
@@ -50,7 +52,8 @@ flowchart TB
 ```
 
 The machine opens no ports to the internet: `cloudflared` connects out to Cloudflare, and the
-web container listens on `127.0.0.1:3000` only. The database is reachable only inside Docker.
+web container listens on `127.0.0.1` only. The database is reachable only inside Docker. (Staging
+is the same, except that `cloudflared` is a system service and there is no backup.)
 
 ### Tech stack
 
@@ -124,138 +127,104 @@ definitions are in `app/schema.prisma`.
 | Resend | Recipient addresses and the emails sent |
 | Cloudflare | Passes all web traffic through |
 
+### Time zones
+
+Moments are stored in UTC. The booking rules (opening hours, deadlines, "today") use
+`Settings.timeZone` (default `Europe/Copenhagen`, not editable in the website). Everything shown to
+people is formatted in `Europe/Copenhagen`, whatever the browser's or the server's time zone, so a
+laptop set to another country still sees Danish times. The containers run in UTC except the backup
+service (`TZ: Europe/Copenhagen`, so the nightly backup runs at night in Denmark). Authenticator
+codes depend only on the phone's clock being correct.
+
 ### Who can do what
 
 | Role | Access | Login |
 |---|---|---|
 | `CUSTOMER` | Own boats and bookings | Password |
 | `OPERATOR` | Day view, mark done/no-show, notes, change a day's hours | Password + authenticator app or email approval |
-| `ADMIN` | Everything, incl. prices, users, refunds through cancelling | Same as operator |
+| `ADMIN` | The office: bookings for customers, customers, memberships, prices, cranes, texts, log. Can make crane operators | Same as operator |
+| `OWNER` | System administrator: also gives/removes `ADMIN`/`OWNER`, API keys (Stripe, Resend, sender), backups and restore | Same, and the app is required for system changes |
 
-The server checks the role on every request; hiding buttons in the website is only convenience.
+Each role has everything the one above it has. The table is data: `PERMISSIONS` in
+`app/src/shared/roles.ts`. Server operations check it with `requirePermission`, and the page
+**Roller og rettigheder** (`/admin/roles`) renders the same table, so the documentation can't drift
+from what is enforced. Hiding buttons in the website is only convenience.
+
+Guard rails for system changes (`app/src/system/guard.ts`): a fresh code from the authenticator app
+unlocks them for 10 minutes; every `OWNER` gets an email about each change; they go in the audit
+log; the last `OWNER` can't be demoted or removed; nobody changes their own role; a restore always
+backs up the current data first. `ADMIN_EMAILS` accounts become `OWNER` at signup, and at server
+start if there is no `OWNER` at all. Locked out: `./marina.sh systemansvarlig EMAIL` and
+`./marina.sh nulstil-app EMAIL` on the server.
 
 ## Running and maintaining it
 
-Commands below are run in `marina/`. This shortcut is used throughout:
+The live system is set up and run from **[LAESMIG.md](LAESMIG.md)** (Danish), which is written to be
+enough on its own. This is the short version for developers.
 
-```bash
-alias dc='docker compose -f deploy/staging/compose.yml --env-file deploy/staging/.env.staging'
-```
+The marina owns the server and every account (Cloudflare, Stripe, Resend). The server needs only
+Docker; the code is built in Docker from source. Stripe and Resend keys and the email sender are
+entered by a system administrator in the website (**System**, `app/src/system/`) and stored in
+`SystemSetting`, encrypted with a key derived from `JWT_SECRET`. Saving the Stripe key creates the
+webhook through the Stripe API. Keys in `.env` still work as a fallback (dev and staging use them).
+Every email, Wasp's own included, goes through `emailSender.send`, which `connections.ts` replaces
+at startup to read the key and sender at send time; with no key it logs the email instead (so the
+first signup can be confirmed). Everything else goes through `marina.sh`. Commands are Danish (for Holbæk's IT person), each has
+an English alias: `setup`, `check`, `restore`, `update`, `build`, `make-owner`, `reset-app`, `help`.
 
-The live setup is in `deploy/staging/`, currently with Stripe **test** keys.
-
-### Accounts and secrets
-
-Whoever runs the system needs access to all of these:
-
-| What | Needed for | Where the key is |
-|---|---|---|
-| GitHub repository | The code | – |
-| The Linux machine (SSH) | Everything below | – |
-| Cloudflare | Domain, DNS, tunnel | `/etc/cloudflared/` on the machine |
-| Stripe | Payments, webhook | `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET` |
-| Resend | Email, verified sender domain | `RESEND_API_KEY` |
-
-All settings are in `deploy/staging/.env.staging` (never in Git). Keep a copy in a password
-manager.
-
-| Setting | Meaning |
+| Command | Does |
 |---|---|
-| `PUBLIC_URL` | Public address. Built into the website, so deploy after changing it |
-| `DB_PASSWORD` | Set when the database is first created; changing it here alone breaks the connection |
-| `JWT_SECRET` | Protects logins and encrypts authenticator secrets. If lost or changed, staff must set up their app again |
-| `ADMIN_EMAILS` | Emails that become admin when they **sign up** |
-| `RESEND_API_KEY`, `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET` | From the services above |
+| `./setup.sh` (= `./marina.sh opsaet` / `setup`) | Offers to install Docker; asks three things (address, the first system administrator's email, Cloudflare tunnel token); generates the other secrets into `deploy/production/.env`; builds, starts, loads `initial-data.sql` into an empty database, makes the first backup |
+| `./marina.sh tjek` (`check`) | Checks containers, public address, that the keys are set (keys in `.env` are also tested against Resend/Stripe), backups, disk |
+| `./marina.sh backup` / `gendan FILE` (`restore`) | Backup now / replace all data with a backup (the current data is saved first) |
+| `./marina.sh opdater [PACKAGE]` (`update`) | Build new version, stop, back up, start. If it isn't healthy: old images **and** the data from just before are put back. Without a package: `git pull` |
+| `./marina.sh byg` (`build`) | Rebuild after changing `PUBLIC_URL` or `ALLOW_SEARCH_ENGINES` (built in) |
+| `./marina.sh systemansvarlig EMAIL` (`make-owner`), `nulstil-app EMAIL` (`reset-app`) | Make an account `OWNER` / turn off its authenticator app, for when nobody can get in |
+| `./marina.sh start`, `stop`, `status`, `log [PART]` | The usual |
 
-After changing a setting other than `PUBLIC_URL`: `dc up -d`.
-
-### Routine work
-
-| When | Do |
+| In `deploy/production/` | |
 |---|---|
-| Daily | Automatic backup (see below), copied off the machine |
-| Weekly | `dc ps` (all "Up"), `df -h /` (disk under 85 %) |
-| Monthly | `sudo apt update && sudo apt upgrade`, reboot, check the site; `docker builder prune` if disk is low |
-| Every 3 months | Test restoring a backup; update the Postgres and Caddy images (`dc pull db web && dc up -d`) |
-| Before each season | Check prices, seasons, opening hours; make a test booking |
-| Yearly | Renew the domain; review staff accounts; update Wasp and packages on a dev machine first |
+| `compose.yml` | db, server, web (Caddy), nightly backup, cloudflared (only with `TUNNEL_TOKEN`) |
+| `Dockerfile` | `wasp build` and the website build, then small server and web images. Keep its Wasp version in step with `main.wasp.ts` |
+| `initial-data.sql` | Holbæk's prices, seasons, cranes and weekly hours. No people. Replace it for another marina |
+| `backup/` | Nightly `pg_dump`, checked, kept 30 days; optional encrypted copy to S3 storage (Cloudflare R2). `service.py`: internal HTTP service (port 8099, `BACKUP_TOKEN`) that the System page uses to list, make, download, upload and restore backups. A restore goes into a new database, is refused if the backup has migrations this version doesn't, then the databases are swapped by renaming and the server restarts (migrations run on start) |
+| `watchdog.mjs` | The server's Docker health check: restarts a server that hangs (below) |
+| `env.example` | All settings, explained |
 
-Never move Postgres to a new major version (18 → 19) by only changing the image: dump and
-restore instead.
+Every container has `restart: unless-stopped` and Docker is enabled at boot, so a crash or a reboot
+brings the system back by itself. A server that hangs instead of crashing is handled by
+`watchdog.mjs`: it asks `GET /api/health` (which also queries the database) every 30 s and, after
+three failures in a row (not in the first 3 minutes after a start), kills the server process so
+Docker starts it again. No container gets the Docker socket for this.
 
-Day-to-day changes (prices, seasons, hours, cranes, deadlines, contact details, staff roles) are
-made in the admin pages. No technical help is needed.
+All images are pinned to exact versions (node 24.23.0, postgres 18.7, caddy 2.10.2, cloudflared
+2026.12.0, Wasp 0.26.1, npm lock files), and nothing updates by itself: only `./marina.sh opdater`
+changes the running version, and it goes back to the previous images (and data) by itself if the
+new version does not start. To move a base image on, change its pin here and in
+`deploy/staging/compose.yml`, test on staging, and ship it as a new version.
 
-### Deploying a new version
+**Handing over a new version:** commit, then `./deploy/make-release.sh`. The package has no Git
+history, secrets or staging setup.
 
-Needs Docker, Node 24.22+ and Wasp 0.26.1 on the machine.
-
-```bash
-git pull
-cd app && npm run staging:deploy     # 1–2 min; database migrations run automatically
-```
-
-To go back: take a backup, check out the older commit and deploy again. Database migrations are
-not undone, so if the newer version changed the database, restore the backup from before it.
-
-### Backup and restore
-
-**No automatic backup is set up.** The command below makes one:
-
-```bash
-umask 077                            # the file holds personal data
-dc exec -T db pg_dump -U marina -d marina -Fc > marina-$(date +%F).dump
-```
-
-Restore (**replaces all current data**):
-
-```bash
-dc stop server
-dc exec -T db pg_restore -U marina -d marina --clean --if-exists --no-owner --exit-on-error < marina-DATE.dump
-dc up -d
-```
-
-Both were tested on 2026-12-03 against an empty database. A backup is only complete together
-with `.env.staging`.
-
-### Moving to another machine
-
-1. Install Docker, Node and Wasp; clone the repository; copy `.env.staging`.
-2. `cd app && npm run staging:deploy`, then restore a backup as above.
-3. Install `cloudflared` with the tunnel's files from `/etc/cloudflared/`, start it as a service,
-   and stop it on the old machine.
-4. If the address changes: update `PUBLIC_URL` and the Stripe webhook endpoint, then deploy.
-
-A **new, empty** database needs a `Settings` row, cranes, schedule and seasons before the booking
-pages work. Restore a backup or use `copy-config-from-dev.sh`.
-
-### When something is wrong
-
-Start with `dc ps` and `dc logs --tail 100 server`.
-
-| Problem | Likely cause and fix |
-|---|---|
-| Site doesn't open | `curl -I localhost:3000`. Works: Cloudflare or tunnel (`systemctl status cloudflared`). Fails: `dc up -d` |
-| Site opens but data doesn't load | `server` or `db` is down: `dc logs server db` |
-| Staff can't log in, no email arrives | Server can't reach Resend (`EAI_AGAIN` in the log means DNS), or a Resend problem. Authenticator app users can still log in, so **set it up for all staff** |
-| Staff member lost their phone | Use a recovery code, or an admin resets it on the user's page |
-| Paid, but the booking isn't confirmed | Stripe dashboard → Webhooks → failed deliveries → resend. "Signature check failed" in the log: wrong `STRIPE_WEBHOOK_SECRET` |
-| Times are not emailed | Jobs run inside `server`: check it is up, then its log |
-| Disk full | `docker builder prune`, then look for old backups |
-| After a reboot | Everything should start by itself; if not, `sudo systemctl start docker cloudflared` and `dc up -d` |
+Tested on 2026-12-03 on a separate copy with dummy keys: setup, backup, restore (also from an
+encrypted file), an update, and rollback from an update whose migration fails. Tested on 2026-12-04
+on a fresh copy: `./setup.sh` with three answers, first signup confirmed from the logged email,
+staff login approval, authenticator app, System page backup/download/upload/restore (server
+restarts, data back, still logged in), refusal of a non-backup file and of a backup from a newer
+version, `marina.sh gendan`, `nulstil-app`, `systemansvarlig`. Not tested: a real Cloudflare tunnel,
+upload to R2, saving live Stripe and Resend keys on the System page (only invalid keys). Tested on
+2026-12-06: the watchdog, by freezing the server process (`kill -STOP`): restarted and answering
+again after 121 s.
 
 ### Known limitations
 
-- No automatic backups, uptime monitoring or error alerts.
+- No uptime monitoring or error alerts in the system itself (LAESMIG.md suggests an outside service).
 - One machine: if it is down, booking is down. Print or save the day view ahead of crane days.
 - Member lists have **no import screen**; members are added by staff or directly in the database.
-- The sender `noreply@beready.agency` is written in the code in two places
-  (`app/src/server/emailSender.wasp.ts`, `app/src/auth/auth.wasp.ts`). Changing it needs a domain
-  verified in Resend and a deploy.
-- Login history (IP, browser) is never deleted automatically, and there is no privacy page.
-- The site is hidden from search engines (`noindex` in `app/src/client/head.wasp.ts`,
-  `app/public/robots.txt`).
-- No automatic tests or deploys on GitHub; run `npm run test:unit` before deploying.
+- System changes need one system administrator plus their app; there is no "second person must
+  approve" step (the other system administrators are emailed instead).
+- No privacy page.
+- No automatic tests or deploys on GitHub; run `npm run test:unit` before releasing.
 
 ## How booking works (domain summary)
 
@@ -300,6 +269,14 @@ Start with `dc ps` and `dc logs --tail 100 server`.
   cranes, opening hours and prices, with who did it. Removing an account deactivates it (login
   deleted, history kept). The person can sign up again with the same email; that creates a new
   account (new customer number) and the old history stays on the removed one.
+- **Login log**: logins, logouts and wrong passwords with time, device, place and IP address are in
+  the activity log. Deleted after `Settings.loginHistoryDays` (180). City needs Cloudflare's
+  "Add visitor location headers"; country always works.
+- **Texts** (`/admin/texts`): admins change any text on the pages and in emails. Defaults are in
+  `src/client/i18n/` and `src/shared/emailTexts.ts`; changes are `TextOverride` rows.
+- **English** can be switched off under Prices and rules: Danish only, including emails.
+- **Removing a crane**: not while it has upcoming bookings. With past bookings it is hidden
+  (`archivedAt`), otherwise deleted.
 - **Contact details** (phone, email, address) are settings under Prices and rules and are
   shown in the footer of every customer page and in emails.
 
@@ -344,8 +321,8 @@ Always start the app through the npm scripts. They strip an `npm_config_allow_sc
 that npm passes to child processes, which otherwise makes Wasp's internal `npm install` fail
 with `EALLOWSCRIPTS`.
 
-Seeded test logins (password `Marina1234!`): `admin@`, `operator@`, `member@`, `guest@`,
-`pending@marina.test`. With `SKIP_EMAIL_VERIFICATION_IN_DEV=true` new signups don't need to
+Seeded test logins (password `Marina1234!`): `admin@` (system administrator), `kontor@` (office),
+`operator@`, `member@`, `guest@`, `pending@marina.test`. With `SKIP_EMAIL_VERIFICATION_IN_DEV=true` new signups don't need to
 click the email link (it's printed in the server log anyway).
 
 ### Always-on dev server (Docker, over Tailscale)
@@ -372,8 +349,11 @@ npm run staging:logs      # follow server/web/db logs
 ```
 
 - `deploy/staging/compose.yml`: `web` (Caddy: website + `/api` proxy, port 3000 for the
-  Cloudflare tunnel), `server` (image from `wasp build`, runs migrations on start), `db`
-  (own Postgres volume, separate from dev).
+  Cloudflare tunnel), `server` (image from `wasp build`, runs migrations on start, same
+  watchdog as production), `db` (own Postgres volume, separate from dev), `backup` (the
+  production backup service; files in `.staging-backups/`).
+- Staging is built from your working copy, uncommitted changes included: commit first if staging
+  should match a known version.
 - `deploy/staging/.env.staging`: secrets (copy from `.env.staging.example`, never commit).
 - `deploy/staging/deploy.sh` builds from a snapshot copy in `.staging-build/`, so it can run
   while the dev server is running. Website assets are content-hashed and kept for 14 days,
@@ -409,7 +389,22 @@ endpoint with the same four `checkout.session.*` events.
 
 Test payments: on Stripe's MobilePay test page, choose "Authorize test payment" (or "Fail").
 
-## Project layout (app/src)
+## Project layout
+
+```
+marina/
+├── setup.sh, marina.sh     Production install and operations (Danish, English aliases)
+├── LAESMIG.md              Operations guide for the marina's IT person (Danish)
+├── docker-compose.yml      Always-on dev environment (dev DB, `wasp start`, Stripe listener)
+├── app/                    The Wasp app: main.wasp.ts, schema.prisma, migrations/, src/
+└── deploy/
+    ├── production/         compose.yml, Dockerfile, Caddyfile, watchdog.mjs, backup/, env.example, initial-data.sql
+    ├── staging/            deploy.sh, compose.yml, Caddyfile, .env.staging (not in git)
+    ├── dev/Dockerfile      Image for the dev container
+    └── make-release.sh     Release package from the committed code
+```
+
+### app/src
 
 | Folder | What |
 |---|---|
@@ -421,9 +416,10 @@ Test payments: on Stripe's MobilePay test page, choose "Authorize test payment" 
 | `auth/` | Email + password login, signup, verification and reset pages |
 | `membership/` | Yearly fee: status, "I have paid" and its approval |
 | `user/` | Account page, user queries and role management |
-| `shared/roles.ts` | `isStaff` / `isAdmin`; server-side guards are in `server/auth.ts` |
+| `shared/roles.ts` | Roles and the `PERMISSIONS` table; server-side guards are in `server/auth.ts` |
+| `system/` | System page: connections (API keys), backups, roles page, app-code guard and owner emails, `GET /health` |
 | `server/scripts/dbSeeds.ts` | Dev seed data (placeholders, never for production) |
 | `../schema.prisma` | Data model; read its header comments for the conventions |
 
 Roles: see [Who can do what](#who-can-do-what).
-`ADMIN_EMAILS` in `.env.server` makes those emails admins at signup.
+`ADMIN_EMAILS` in `.env.server` makes those emails system administrators (`OWNER`) at signup.

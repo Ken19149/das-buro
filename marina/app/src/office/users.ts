@@ -53,7 +53,7 @@ export type UserDetail = {
   fullName: string | null;
   phone: string | null;
   preferredLanguage: "da" | "en";
-  role: "CUSTOMER" | "OPERATOR" | "ADMIN";
+  role: "CUSTOMER" | "OPERATOR" | "ADMIN" | "OWNER";
   createdAt: Date;
   deletedAt: Date | null;
   membership: {

@@ -1,15 +1,10 @@
 // Authenticator app (TOTP) for staff: setup from the account page, the code
 // step at login (see loginSecurity.onBeforeLogin), recovery codes, and an
 // admin reset for a lost phone.
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  randomBytes,
-  randomInt,
-} from "crypto";
+import { createHash, randomInt } from "crypto";
 import QRCode from "qrcode";
-import { config, HttpError, prisma } from "wasp/server";
+import { HttpError, prisma } from "wasp/server";
+import { seal as sealWith, unseal as unsealWith } from "../server/secrets";
 import type {
   ConfirmTwoFactorSetup,
   DisableTwoFactor,
@@ -18,7 +13,12 @@ import type {
   StartTwoFactorSetup,
 } from "wasp/server/operations";
 import * as z from "zod";
+import { emailSender } from "wasp/server/email";
 import { requireAdmin, requireStaff } from "../server/auth";
+import { textToHtml } from "../server/logins";
+import { langFor, mailText } from "../server/texts";
+import { canResetApp, isAdmin } from "../shared/roles";
+import { notifyOwners, requireConfirmed } from "../system/guard";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 import { newTotpSecret, otpauthUri, verifyTotp } from "./totp";
 
@@ -27,39 +27,9 @@ const RECOVERY_CODES = 8;
 const fail = (status: number, code: string) =>
   new HttpError(status, code, { code });
 
-// --- Secrets at rest: AES-256-GCM with a key derived from JWT_SECRET ----------
-// (Changing JWT_SECRET means everyone sets up the app again.)
-
-function key() {
-  const secret =
-    process.env.JWT_SECRET ?? (config.isDevelopment ? "DEVJWTSECRET" : null);
-  if (!secret) throw new Error("JWT_SECRET is not set");
-  return createHash("sha256").update(`marina-totp:${secret}`).digest();
-}
-
-function seal(plain: string) {
-  const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", key(), iv);
-  const data = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return ["v1", iv, c.getAuthTag(), data]
-    .map((p) => (typeof p === "string" ? p : p.toString("base64url")))
-    .join(".");
-}
-
-function unseal(sealed: string) {
-  const [v, iv, tag, data] = sealed.split(".");
-  if (v !== "v1") throw new Error("Unknown secret format");
-  const d = createDecipheriv(
-    "aes-256-gcm",
-    key(),
-    Buffer.from(iv, "base64url"),
-  );
-  d.setAuthTag(Buffer.from(tag, "base64url"));
-  return Buffer.concat([
-    d.update(Buffer.from(data, "base64url")),
-    d.final(),
-  ]).toString("utf8");
-}
+// Secrets at rest: see src/server/secrets.ts.
+const seal = (plain: string) => sealWith(plain, "marina-totp");
+const unseal = (sealed: string) => unsealWith(sealed, "marina-totp");
 
 // --- Recovery codes: "k7m2-p9xq", stored as hashes -------------------------------
 
@@ -258,7 +228,12 @@ async function clearTwoFactor(userId: string, actorId: string, action: string) {
   ]);
 }
 
-/** Admin: lost phone and recovery codes. The staff member falls back to email approval. */
+/**
+ * Lost phone and recovery codes: an admin turns the app off for someone else
+ * (crane operators: office staff; office staff and system administrators: a
+ * system administrator who confirms with their own app). The person falls back
+ * to email approval, can set the app up again, and is told by email.
+ */
 export const resetTwoFactor: ResetTwoFactor<{ userId: string }, void> = async (
   rawArgs,
   context,
@@ -268,5 +243,34 @@ export const resetTwoFactor: ResetTwoFactor<{ userId: string }, void> = async (
     z.object({ userId: z.string() }),
     rawArgs,
   );
+  if (userId === admin.id) throw fail(400, "TOTP_RESET_SELF");
+  const target = await prisma.user.findUnique({ where: { id: userId } });
+  if (!target || target.deletedAt) throw new HttpError(404, "User not found");
+  if (!canResetApp(admin, target)) throw fail(403, "NOT_ALLOWED");
+  const staff = isAdmin(target);
+  if (staff) await requireConfirmed(admin.id);
   await clearTwoFactor(userId, admin.id, "auth.totp.reset");
+
+  const by = admin.fullName || admin.email || "";
+  if (target.email) {
+    const lang = langFor(target.preferredLanguage);
+    const m = (k: string, v?: Record<string, string>) => mailText(lang, k, v);
+    const text = [
+      m("common.greeting", { name: target.fullName ?? "" }).trim(),
+      m("system.appReset", { by }),
+      m("common.signature"),
+    ].join("\n\n");
+    await emailSender
+      .send({
+        to: target.email,
+        subject: m("system.appResetSubject"),
+        text,
+        html: textToHtml(text),
+      })
+      .catch((err) => console.error("App reset email failed:", err));
+  }
+  if (staff)
+    await notifyOwners(admin, "whatAppReset", {
+      user: target.fullName || target.email || "",
+    });
 };

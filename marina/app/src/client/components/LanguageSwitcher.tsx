@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { getChangedTexts, useQuery } from "wasp/client/operations";
 import { LANGUAGES, setLanguage } from "../i18n";
 import { cn } from "../utils";
 
@@ -6,6 +7,9 @@ const LABELS = { da: "DA", en: "EN" } as const;
 
 export function LanguageSwitcher() {
   const { i18n, t } = useTranslation();
+  const { data } = useQuery(getChangedTexts);
+  // Switched off by the office (Prices and rules): Danish only.
+  if (!data?.englishEnabled) return null;
 
   return (
     <div

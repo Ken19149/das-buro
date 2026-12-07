@@ -16,7 +16,8 @@ import {
  * schedule, Cranes), not here.
  *
  * Test logins (password for all: DEV_PASSWORD):
- *   admin@marina.test     ADMIN
+ *   admin@marina.test     OWNER (system administrator)
+ *   kontor@marina.test    ADMIN (harbour office)
  *   operator@marina.test  OPERATOR
  *   member@marina.test    CUSTOMER, linked to member no. 1001
  *   guest@marina.test     CUSTOMER, not a member
@@ -129,9 +130,14 @@ export async function seedDevData(prisma: PrismaClient) {
 
   // --- Test accounts --------------------------------------------------------
   await createTestUser("admin@marina.test", {
-    role: "ADMIN",
+    role: "OWNER",
     fullName: "Anna Admin",
     phone: "+45 11 11 11 11",
+  });
+  await createTestUser("kontor@marina.test", {
+    role: "ADMIN",
+    fullName: "Karen Kontor",
+    phone: "+45 44 44 44 44",
   });
   await createTestUser("operator@marina.test", {
     role: "OPERATOR",
@@ -219,7 +225,7 @@ export async function seedDevData(prisma: PrismaClient) {
 async function createTestUser(
   email: string,
   fields: {
-    role: "CUSTOMER" | "OPERATOR" | "ADMIN";
+    role: "CUSTOMER" | "OPERATOR" | "ADMIN" | "OWNER";
     fullName: string;
     phone: string;
   },

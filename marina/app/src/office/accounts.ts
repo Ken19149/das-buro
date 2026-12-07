@@ -11,6 +11,8 @@ import { loadSettings } from "../booking/queue";
 import { fromDateKey, toDateKey, todayKey } from "../booking/time";
 import { audit } from "../server/audit";
 import { LOG_CATEGORIES } from "../shared/log";
+import { can, isAdmin } from "../shared/roles";
+import { notifyOwners, requireConfirmed } from "../system/guard";
 import { requireAdmin, requireUser } from "../server/auth";
 import { sendAccountDeletedSoon, type DeletedAccount } from "../server/logins";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
@@ -37,7 +39,28 @@ export const removeUser: RemoveUser<{ userId: string }, void> = async (
   );
   if (userId === admin.id)
     throw new HttpError(400, "You cannot remove yourself");
+  const target = await prisma.user.findUnique({ where: { id: userId } });
+  if (!target) throw new HttpError(404, "User not found");
+  // Office staff and system administrators: only a system administrator,
+  // after confirming with the app, and never the last one.
+  const staff = isAdmin(target);
+  if (staff) {
+    if (!can(admin, "users.staffRoles"))
+      throw new HttpError(403, "NOT_ALLOWED", { code: "NOT_ALLOWED" });
+    await requireConfirmed(admin.id);
+    if (
+      target.role === "OWNER" &&
+      (await prisma.user.count({
+        where: { role: "OWNER", deletedAt: null },
+      })) <= 1
+    )
+      throw new HttpError(409, "LAST_OWNER", { code: "LAST_OWNER" });
+  }
   const removed = await deactivateUser(userId, admin.id);
+  if (staff)
+    await notifyOwners(admin, "whatRemoved", {
+      user: target.fullName || target.email || `#${target.customerNumber}`,
+    });
   if (removed) sendAccountDeletedSoon(removed);
 };
 
@@ -170,7 +193,9 @@ export const getAuditLog: GetAuditLog<
     const prefixes =
       args.category === "user"
         ? ["user.", "customer.", "profile.", "boat."]
-        : [`${args.category}.`];
+        : args.category === "system"
+          ? ["system.", "auth.totp."]
+          : [`${args.category}.`];
     where.OR = prefixes.map((p) => ({ action: { startsWith: p } }));
   }
   if (args.userId) {

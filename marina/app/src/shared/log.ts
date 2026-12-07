@@ -7,4 +7,7 @@ export const LOG_CATEGORIES = [
   "crane",
   "schedule",
   "pricing",
+  "text",
+  "login",
+  "system",
 ] as const;

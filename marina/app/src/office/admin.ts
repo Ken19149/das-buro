@@ -2,12 +2,15 @@
 import { HttpError, prisma } from "wasp/server";
 import type {
   GetCranes,
+  RemoveCrane,
   SaveCrane,
   SaveWeightOptions,
   SetMembershipPaidYear,
   SetUserMembership,
 } from "wasp/server/operations";
 import * as z from "zod";
+import { loadSettings } from "../booking/queue";
+import { fromDateKey, todayKey } from "../booking/time";
 import { audit } from "../server/audit";
 import { requireAdmin } from "../server/auth";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
@@ -36,6 +39,7 @@ export const getCranes: GetCranes<void, CraneRow[]> = async (
 ) => {
   requireAdmin(context.user);
   const cranes = await prisma.crane.findMany({
+    where: { archivedAt: null },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     include: { _count: { select: { templates: true } } },
   });
@@ -106,7 +110,11 @@ export const saveCrane: SaveCrane<
   return prisma.$transaction(async (tx) => {
     let craneId: string;
     if (id) {
-      await tx.crane.update({ where: { id }, data });
+      const kept = await tx.crane.updateMany({
+        where: { id, archivedAt: null },
+        data,
+      });
+      if (kept.count === 0) throw new HttpError(404, "Crane not found");
       craneId = id;
     } else {
       const maxSort = await tx.crane.aggregate({ _max: { sortOrder: true } });
@@ -139,9 +147,67 @@ export const saveCrane: SaveCrane<
   });
 };
 
-// ---------------------------------------------------------------------------
-// Membership of a user (admin can set or remove it directly)
-// ---------------------------------------------------------------------------
+/**
+ * Remove a crane. Refused while it has upcoming bookings. A crane with past
+ * bookings is only hidden, so the history stays; otherwise it is deleted.
+ */
+export const removeCrane: RemoveCrane<{ id: string }, void> = async (
+  rawArgs,
+  context,
+) => {
+  const admin = requireAdmin(context.user);
+  const { id } = ensureArgsSchemaOrThrowHttpError(
+    z.object({ id: z.string() }),
+    rawArgs,
+  );
+  const settings = await loadSettings(prisma);
+  const today = todayKey(new Date(), settings.timeZone);
+  await prisma.$transaction(async (tx) => {
+    // Bookings lock their half-day (and a new half-day locks its crane), so
+    // none can slip in while we look.
+    await tx.$queryRaw`SELECT 1 FROM "Crane" WHERE id = ${id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT 1 FROM "Block" WHERE "craneId" = ${id} AND date >= ${fromDateKey(
+      today,
+    )} FOR UPDATE`;
+    const crane = await tx.crane.findFirst({ where: { id, archivedAt: null } });
+    if (!crane) throw new HttpError(404, "Crane not found");
+    const blocks = { craneId: id };
+    // Places held by an unpaid booking count until they have run out.
+    const upcoming = await tx.booking.count({
+      where: {
+        block: { ...blocks, date: { gte: fromDateKey(today) } },
+        OR: [
+          { status: "CONFIRMED" },
+          { status: "HELD", holdExpiresAt: { gt: new Date() } },
+        ],
+      },
+    });
+    if (upcoming > 0)
+      throw new HttpError(409, "HAS_UPCOMING_BOOKINGS", {
+        code: "HAS_UPCOMING_BOOKINGS",
+        count: upcoming,
+      });
+    const used = await tx.booking.count({ where: { block: blocks } });
+    await tx.scheduleTemplate.deleteMany({ where: { craneId: id } });
+    if (used > 0) {
+      await tx.crane.update({
+        where: { id },
+        data: { archivedAt: new Date(), isActive: false },
+      });
+    } else {
+      await tx.block.deleteMany({ where: blocks });
+      await tx.closure.deleteMany({ where: { craneId: id } });
+      await tx.crane.delete({ where: { id } });
+    }
+    await audit(tx, {
+      actorId: admin.id,
+      action: "crane.remove",
+      entityType: "Crane",
+      entityId: id,
+      data: { name: crane.name },
+    });
+  });
+};
 
 // ---------------------------------------------------------------------------
 // Weight choices in the boat form

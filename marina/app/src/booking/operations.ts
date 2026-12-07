@@ -130,7 +130,7 @@ const periodSchema = z.enum(["MORNING", "AFTERNOON"]);
 
 /** The boat, if it belongs to the user (staff may load any customer's boat). */
 async function loadOwnBoat(
-  user: { id: string; role: "CUSTOMER" | "OPERATOR" | "ADMIN" },
+  user: { id: string; role: "CUSTOMER" | "OPERATOR" | "ADMIN" | "OWNER" },
   boatId: string,
 ) {
   const boat = await prisma.boat.findFirst({

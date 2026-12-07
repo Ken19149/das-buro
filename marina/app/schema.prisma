@@ -24,8 +24,9 @@ generator client {
 
 enum Role {
   CUSTOMER // boat owner: books for themselves
-  OPERATOR // crane operator / harbour office: day view, book on behalf, mark done
-  ADMIN    // everything, incl. prices, seasons, schedules, members, settings
+  OPERATOR // crane operator: day view only
+  ADMIN    // harbour office: bookings, customers, members, prices, cranes, texts
+  OWNER    // system administrator: also roles, API keys, backups (see src/shared/roles.ts)
 }
 
 enum Language {
@@ -97,6 +98,7 @@ model LoginEvent {
   userId            String
   ip                String?
   userAgent         String?
+  place             String? // "Holbæk, DK", Cloudflare's estimate from the IP
 
   // Staff only: the emailed "yes, it's me" link and the key held by the
   // browser that is waiting to log in.
@@ -264,6 +266,8 @@ model Crane {
   // big-crane jobs need ~1 hour). Unconfirmed with the marina; default 1.
   slotsPerBooking Int                @default(1)
   isActive        Boolean            @default(true)
+  // Removed by the office, but it has past bookings: hidden everywhere.
+  archivedAt      DateTime?
   sortOrder       Int                @default(0)
 
   templates       ScheduleTemplate[]
@@ -482,6 +486,10 @@ model Settings {
   // A boat can have only one upcoming booking at a time.
   oneBookingPerBoat   Boolean      @default(true)
   refundPolicy        RefundPolicy @default(NONE)
+  // false: the site and all emails are Danish only.
+  englishEnabled      Boolean      @default(true)
+  // Login details (IP address, device, place) are deleted after this many days.
+  loginHistoryDays    Int          @default(180)
 
   // Yearly membership fee: when on, a membership not paid for the booking's
   // year counts as non-member from the day after that year's due date (default
@@ -525,4 +533,25 @@ model AuditLog {
 
   @@index([entityType, entityId])
   @@index([createdAt])
+}
+
+// Connections the system administrator sets in the website (Stripe, Resend,
+// sender address). Secret values are encrypted (src/server/secrets.ts). Own
+// table, so they never travel with Settings, which pages read.
+model SystemSetting {
+  key         String   @id
+  value       String
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+}
+
+// A text on a page or in an email that the office has changed. `key` is the
+// translation key ("booking.title"), or "email." + the email text's key.
+model TextOverride {
+  lang      String // "da" | "en"
+  key       String
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@id([lang, key])
 }

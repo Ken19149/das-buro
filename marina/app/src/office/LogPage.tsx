@@ -6,6 +6,7 @@ import { getAuditLog, useQuery } from "wasp/client/operations";
 import { Breadcrumb } from "../admin/layout/Breadcrumb";
 import { DefaultLayout } from "../admin/layout/DefaultLayout";
 import { Button } from "../client/components/ui/button";
+import { describeDevice } from "../shared/device";
 import { LOG_CATEGORIES } from "../shared/log";
 import type { LogRow } from "./accounts";
 
@@ -41,7 +42,7 @@ export function LogPage({ user }: { user: AuthUser }) {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <select
           aria-label={t("office.log.category")}
-          className="border-input bg-background h-12 rounded-md border px-3 text-base"
+          className="border-input bg-background h-12 rounded-md border pr-10 pl-3 text-base"
           value={category}
           onChange={(e) => {
             setCategory(e.target.value as Category | "");
@@ -116,7 +117,10 @@ export function LogPage({ user }: { user: AuthUser }) {
                   </td>
                   <td className="p-3">{r.subject ?? "—"}</td>
                   <td className="text-muted-foreground max-w-md p-3 text-sm break-words">
-                    <Details data={r.data} />
+                    <Details
+                      data={r.data}
+                      isLogin={r.action.startsWith("login.")}
+                    />
                   </td>
                 </tr>
               ))}
@@ -151,8 +155,40 @@ export function LogPage({ user }: { user: AuthUser }) {
 }
 
 /** Compact "key: value" lines; {from, to} pairs read as "from → to". */
-function Details({ data }: { data: LogRow["data"] }) {
+function Details({
+  data,
+  isLogin,
+}: {
+  data: LogRow["data"];
+  isLogin: boolean;
+}) {
+  const { t, i18n } = useTranslation();
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  if (isLogin) {
+    const text = (v: unknown) => (typeof v === "string" ? v : null);
+    const ua = text(data.userAgent);
+    const rows = [
+      [
+        "device",
+        ua && describeDevice(ua, i18n.language === "en" ? "en" : "da"),
+      ],
+      ["place", text(data.place)],
+      ["ip", text(data.ip)],
+    ] as const;
+    return (
+      <ul title={ua ?? undefined}>
+        {rows.map(
+          ([key, value]) =>
+            value && (
+              <li key={key}>
+                <span className="font-medium">{t(`office.log.${key}`)}</span>:{" "}
+                {value}
+              </li>
+            ),
+        )}
+      </ul>
+    );
+  }
   const show = (v: unknown): string =>
     v === null || v === undefined
       ? "—"

@@ -1,5 +1,6 @@
 import {
   action,
+  job,
   page,
   query,
   route,
@@ -19,6 +20,8 @@ import {
 } from "./email-and-pass/emails" with { type: "ref" };
 import { getEmailUserFields } from "./userSignupFields" with { type: "ref" };
 import { LoginCheckPage } from "./LoginCheckPage" with { type: "ref" };
+import { deleteOldLoginsJob } from "./loginLog" with { type: "ref" };
+import { mailFrom } from "../server/emailSender.wasp";
 import {
   answerLoginCheck,
   checkLoginApproval,
@@ -35,10 +38,7 @@ import {
 } from "./twoFactor" with { type: "ref" };
 
 const emailAuthMethod: EmailAuthConfig = {
-  fromField: {
-    name: "Holbæk Marina",
-    email: "noreply@beready.agency",
-  },
+  fromField: mailFrom,
   emailVerification: {
     clientRoute: "EmailVerificationRoute",
     getEmailContentFn: getVerificationEmailContent,
@@ -83,6 +83,12 @@ export const authSpec: Spec = [
   query(getLoginCheck, { entities: ["LoginEvent"], auth: false }),
   action(answerLoginCheck, { entities: ["LoginEvent"], auth: false }),
   action(checkLoginApproval, { entities: ["LoginEvent"], auth: false }),
+  // Login details are personal data: deleted after Settings.loginHistoryDays.
+  job(deleteOldLoginsJob, {
+    executor: "PgBoss",
+    schedule: { cron: "20 3 * * *" }, // daily
+    entities: ["LoginEvent", "AuditLog", "Settings"],
+  }),
   // Authenticator app for staff (account page; admin reset on the user page).
   query(getTwoFactorStatus, { entities: ["TwoFactor"] }),
   action(startTwoFactorSetup, { entities: ["TwoFactor"] }),

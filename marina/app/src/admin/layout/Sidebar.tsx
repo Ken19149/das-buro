@@ -6,12 +6,15 @@ import {
   Construction,
   ExternalLink,
   History,
+  Languages,
   Receipt,
+  Settings,
+  ShieldCheck,
   Users,
   X,
 } from "lucide-react";
 import { useAuth } from "wasp/client/auth";
-import { isAdmin } from "../../shared/roles";
+import { isAdmin, isOwner } from "../../shared/roles";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef } from "react";
 import { NavLink } from "react-router";
@@ -72,12 +75,35 @@ export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
       adminOnly: true,
     },
     {
+      to: routes.AdminTextsRoute.to,
+      label: "office.nav.texts",
+      Icon: Languages,
+      adminOnly: true,
+    },
+    {
       to: routes.AdminLogRoute.to,
       label: "office.nav.log",
       Icon: History,
       adminOnly: true,
     },
-  ].filter((item) => !item.adminOnly || isAdmin(user));
+    {
+      to: routes.AdminRolesRoute.to,
+      label: "office.nav.roles",
+      Icon: ShieldCheck,
+      adminOnly: true,
+    },
+    {
+      to: routes.AdminSystemRoute.to,
+      label: "office.nav.system",
+      Icon: Settings,
+      adminOnly: true,
+      ownerOnly: true,
+    },
+  ].filter(
+    (item) =>
+      (!item.adminOnly || isAdmin(user)) &&
+      (!("ownerOnly" in item) || isOwner(user)),
+  );
   const trigger = useRef<HTMLButtonElement>(null);
   const sidebar = useRef<HTMLElement>(null);
 

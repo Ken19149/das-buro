@@ -416,6 +416,7 @@ export const da: Translations = {
   },
   office: {
     nav: {
+      texts: "Tekster",
       today: "Dagsoversigt",
       book: "Book for kunde",
       members: "Medlemskaber",
@@ -426,6 +427,8 @@ export const da: Translations = {
       log: "Historik",
       toWebsite: "Til hjemmesiden",
       office: "Havnekontor",
+      system: "System",
+      roles: "Roller og rettigheder",
     },
     day: {
       noShowFee: "Gebyr for udeblivelse {{amount}} kr. (opkræves af kontoret)",
@@ -607,6 +610,11 @@ export const da: Translations = {
       noShowFee: "Gebyr for udeblivelse",
       deadline: "Ændring/aflysning indtil (timer før)",
       horizon: "Kunder kan booke (dage frem)",
+      system: "Sprog og sikkerhed",
+      systemHint:
+        "Uden engelsk er siden og alle e-mails kun på dansk. Oplysninger om login (tid, enhed, sted og IP-adresse) vises i Historik og slettes automatisk.",
+      english: "Engelsk kan vælges",
+      loginDays: "Gem oplysninger om login i (dage)",
       oneBooking: "En båd kan kun have én kommende booking ad gangen",
       fee: {
         title: "Medlemskontingent",
@@ -629,7 +637,168 @@ export const da: Translations = {
       saved: "Gemt.",
       invalid: "Tjek venligst tallene og sæsonernes navne.",
     },
+    identity: {
+      title: "Bekræft, at det er dig",
+      intro:
+        "Ændringer af roller, nøgler og backups kræver en kode fra din godkendelses-app. Koden gælder i 10 minutter.",
+      code: "Kode fra appen",
+      confirm: "Bekræft",
+      ok: "Bekræftet. Du kan lave ændringer indtil kl. {{time}}.",
+      needApp:
+        "Du skal bruge en godkendelses-app for at lave denne ændring. Sæt den op under Min konto, og kom tilbage hertil.",
+      toAccount: "Gå til Min konto",
+      wrong: "Koden passer ikke. Prøv den næste kode fra appen.",
+      limit: "For mange forkerte koder. Vent 15 minutter.",
+      required: "Bekræft med en kode fra din app først (øverst på siden).",
+    },
+    system: {
+      title: "System",
+      intro:
+        "Kun for systemansvarlige. Alle systemansvarlige får en e-mail om hver ændring her, og den kommer i Historik.",
+      fromWebsite: "sat her på siden",
+      fromServer: "sat på serveren",
+      notSet: "Ikke sat op",
+      unreadable:
+        "Nogle nøgler kan ikke læses (serverens hemmelige nøgle er ny). Indtast dem igen: {{keys}}",
+      stripe: {
+        title: "Betaling (Stripe)",
+        intro:
+          "Indsæt den hemmelige nøgle fra marinaens egen Stripe-konto (Developers → API keys). Systemet opretter selv forbindelsen, så Stripe kan sige til, når der er betalt.",
+        status: "Nøgle: …{{last4}} ({{source}})",
+        live: "Rigtige betalinger",
+        test: "TESTNØGLE: ingen rigtige penge",
+        webhookOk: "Stripe kan give besked om betalinger",
+        webhookMissing: "Stripe kan ikke give besked om betalinger endnu",
+        newKey: "Ny hemmelig nøgle (sk_live_…)",
+        save: "Gem og forbind",
+        saved: "Gemt. Forbindelsen til Stripe er oprettet.",
+        webhookFailed:
+          "Nøglen er gemt, men systemet kunne ikke oprette beskeden fra Stripe ({{error}}). Opret en webhook til {{url}} i Stripe, og indsæt dens nøgle herunder.",
+        webhookSecret: "Webhook-nøgle (whsec_…)",
+        webhookSave: "Gem webhook-nøgle",
+        mobilePayOn: "MobilePay er slået til.",
+        mobilePayOff:
+          "MobilePay er ikke slået til. Slå det til i Stripe under Settings → Payment methods.",
+        invalid: "Stripe afviste nøglen. Tjek, at hele nøglen er kopieret.",
+      },
+      resend: {
+        title: "E-mail (Resend)",
+        intro:
+          "Indsæt en nøgle fra marinaens egen Resend-konto (API Keys). Afsenderens domæne skal være godkendt i Resend.",
+        status: "Nøgle: …{{last4}} ({{source}})",
+        newKey: "Ny nøgle (re_…)",
+        save: "Gem nøgle",
+        saved: "Gemt.",
+        domains: "Domæner i Resend: {{list}}",
+        sendOnly: "Nøglen virker (kun afsendelse).",
+        invalid: "Resend afviste nøglen.",
+      },
+      sender: {
+        title: "Afsender af e-mails",
+        address: "Afsenderadresse",
+        name: "Afsendernavn",
+        save: "Gem afsender",
+        saved: "Gemt.",
+        notVerified:
+          "Domænet {{domain}} er ikke godkendt i Resend. E-mails kan ikke sendes, før det er.",
+        test: "Send en test-e-mail til mig",
+        testSent: "Sendt til {{to}}. Tjek indbakken (og spam).",
+        testFailed: "E-mailen kunne ikke sendes: {{error}}",
+      },
+      backup: {
+        title: "Backup",
+        intro:
+          "Systemet tager en backup hver nat kl. 3.30 og gemmer dem i {{days}} dage. Backups taget med knappen, før en gendannelse og før en opdatering bliver liggende.",
+        unavailable:
+          "Backups kan ikke ses herfra på denne server. Brug ./marina.sh backup og ./marina.sh gendan.",
+        offsiteOk: "Kopi uden for serveren: seneste {{when}}.",
+        offsiteOld: "Kopien uden for serveren er ikke lavet de sidste 2 dage.",
+        noOffsite:
+          "Der er ingen kopi uden for serveren. Går serveren i stykker, er backupperne væk. Se LAESMIG.md.",
+        makeNow: "Tag backup nu",
+        made: "Backup taget: {{name}}",
+        busy: "En anden backup eller gendannelse er i gang. Prøv om lidt.",
+        failed:
+          "Det mislykkedes. Se loggen på serveren (./marina.sh log backup).",
+        list: "Backups på serveren",
+        none: "Ingen backups endnu.",
+        file: "Backup",
+        when: "Taget",
+        size: "Størrelse",
+        download: "Hent",
+        restore: "Gendan",
+        kinds: {
+          nightly: "Nattens backup",
+          manual: "Taget med knappen",
+          beforeRestore: "Før en gendannelse",
+          beforeUpdate: "Før en opdatering",
+          setup: "Ved opsætning",
+          uploaded: "Lagt op",
+          other: "Backup",
+        },
+        upload: "Læg en backup op (fra en anden server)",
+        uploadHint:
+          "En .dump-fil fra Hent-knappen eller fra backups-mappen. Den bliver lagt i listen og kan derefter gendannes.",
+        uploading: "Lægger op …",
+        uploaded: "Lagt op: {{name}}",
+        notABackup: "Filen er ikke en backup fra dette system.",
+        restoreTitle: "Gendan {{when}}",
+        restoreWarning:
+          "ALLE nuværende data (bookinger, kunder, priser, brugere) bliver erstattet med data fra denne backup. Alt, der er sket siden, forsvinder. Systemet tager først en backup af de nuværende data, så du kan fortryde ved at gendanne den.",
+        restoreType: "Skriv GENDAN for at fortsætte",
+        restoreConfirm: "Gendan nu",
+        restoring: "Gendanner … Det kan tage et par minutter. Luk ikke siden.",
+        restored:
+          "Data er gendannet. Systemet starter igen, og siden genindlæses om lidt. Du skal måske logge ind igen.",
+        newer:
+          "Backuppen er fra en nyere version af systemet og kan ikke gendannes her. Opdatér systemet først.",
+        restoreFailed:
+          "Gendannelsen mislykkedes. Intet er ændret. Se loggen på serveren (./marina.sh log backup).",
+      },
+    },
+    roles: {
+      title: "Roller og rettigheder",
+      intro:
+        "Hver bruger har én rolle. En rolle kan alt det, rollerne før den kan, og lidt mere.",
+      can: "Kan",
+      cannot: "Kan ikke",
+      staff: "Medarbejdere",
+      appOn: "Login med app",
+      appOff: "Godkender login på e-mail",
+      noStaff: "Ingen.",
+      descriptions: {
+        CUSTOMER: "Booker og betaler for sine egne både.",
+        OPERATOR:
+          "Kranføreren: ser dagsoversigten og markerer løft som udført eller udeblevet.",
+        ADMIN:
+          "Havnekontoret: bookinger, kunder, medlemskaber, priser, kraner og tekster. Kan gøre en bruger til kranfører.",
+        OWNER:
+          "Den eller de få, der har ansvaret for systemet: giver kontor-rollen, indtaster nøgler til Stripe og e-mail og gendanner backups. Skal bruge en godkendelses-app.",
+      },
+      permissions: {
+        own_book: "Booke og betale for egne både",
+        day_view: "Se dagsoversigten, markere udført/udeblevet, skrive noter",
+        office_book: "Booke for kunder og aflyse enhver booking",
+        office_customers: "Se og rette kunder, både og medlemskaber",
+        office_settings: "Ændre priser, regler, kraner, ugeskema og tekster",
+        office_log: "Se historik og login-log",
+        users_operator: "Gøre en bruger til kranfører (og tilbage)",
+        users_resetOperatorApp: "Nulstille en kranførers login med app",
+        users_staffRoles:
+          "Give eller fjerne rollerne kontor og systemansvarlig, fjerne medarbejdere",
+        users_resetStaffApp:
+          "Nulstille login med app for kontor og systemansvarlige",
+        system_keys: "Indtaste nøgler til Stripe og e-mail, ændre afsender",
+        system_backup: "Tage, hente, lægge op og gendanne backups",
+      },
+      safety: "Sikkerhed",
+      safetyList:
+        "Ændringer markeret med 🔒 kræver en kode fra godkendelses-appen.\nAlle systemansvarlige får en e-mail om dem, og de står i Historik.\nDen sidste systemansvarlige kan ikke fjernes, og ingen kan ændre sin egen rolle.\nFør en gendannelse tager systemet altid en backup af de nuværende data.",
+    },
     log: {
+      device: "Enhed",
+      place: "Sted",
+      ip: "IP-adresse",
       title: "Historik",
       intro: "Hvem gjorde hvad, nyeste først.",
       category: "Vis",
@@ -642,6 +811,9 @@ export const da: Translations = {
         crane: "Kraner",
         schedule: "Åbningstider",
         pricing: "Priser og regler",
+        text: "Tekster",
+        login: "Login og logout",
+        system: "System og sikkerhed",
       },
       oneUser: "Viser kun én bruger",
       empty: "Intet endnu.",
@@ -652,6 +824,12 @@ export const da: Translations = {
       details: "Detaljer",
       system: "Systemet",
       actions: {
+        login_in: "Loggede ind",
+        login_out: "Loggede ud",
+        login_failed: "Forkert adgangskode",
+        login_reportedNotMe: 'Meldte: "Det var ikke mig"',
+        crane_remove: "Fjernede kran",
+        text_update: "Rettede en tekst",
         booking_create: "Bookede",
         booking_cancel: "Aflyste booking",
         booking_change: "Flyttede booking",
@@ -688,6 +866,18 @@ export const da: Translations = {
         schedule_day_close: "Lukkede en halvdag",
         schedule_day_reset: "Dag tilbage til ugeskema",
         pricing_update: "Ændrede priser/regler",
+        system_stripe: "Ændrede Stripe-forbindelsen",
+        system_stripeWebhook: "Indtastede Stripe webhook-nøgle",
+        system_resend: "Ændrede e-mail-forbindelsen",
+        system_sender: "Ændrede afsender af e-mails",
+        system_backup: "Tog en backup",
+        system_download: "Hentede en backup ned",
+        system_upload: "Lagde en backup op",
+        system_restore: "Gendannede data fra en backup",
+        auth_totp_enable: "Slog login med app til",
+        auth_totp_disable: "Slog login med app fra",
+        auth_totp_reset: "Nulstillede login med app",
+        auth_totp_recoveryCodeUsed: "Brugte en reservekode",
       },
     },
     weights: {
@@ -701,7 +891,69 @@ export const da: Translations = {
       noCrane: "Ingen kran kan løfte det",
       saved: "Gemt. Bådformularen bruger de nye valg.",
     },
+    texts: {
+      title: "Tekster",
+      intro:
+        'Ret sproget på alle sider og i alle e-mails. Søg efter den tekst, du ser, og tryk "Ret". Ændringen gælder med det samme for alle.',
+      search: "Søg efter en tekst",
+      section: "Del af systemet",
+      allSections: "Alle dele",
+      onlyChanged: "Vis kun rettede tekster ({{count}})",
+      none: "Ingen tekster fundet.",
+      more: "Vis flere ({{count}})",
+      edit: "Ret",
+      changed: "Rettet",
+      original: "Oprindelig tekst:",
+      reset: "Brug den oprindelige tekst",
+      saved: "Gemt. Teksten er rettet.",
+      fields:
+        "Disse felter udfyldes automatisk og skal blive stående præcis sådan:",
+      fieldsMissing:
+        "Alle felter i dobbelte tuborgklammer skal stå i teksten præcis som i den oprindelige.",
+      sections: {
+        common: "Fælles ord",
+        nav: "Menu",
+        auth: "Login og oprettelse",
+        landing: "Forside",
+        onboarding: "Første login",
+        boatForm: "Bådformular",
+        account: "Min konto",
+        booking: "Book krantid",
+        myBookings: "Mine bookinger",
+        office_nav: "Kontor: menu",
+        fee: "Kontingent",
+        cranes: "Kraner",
+        prices: "Prissiden",
+        footer: "Bunden af siden",
+        validation: "Fejlbeskeder i felter",
+        email: "E-mails",
+        office_errors: "Kontor: Fejlbeskeder",
+        office_day: "Kontor: Dagsoversigt",
+        office_book: "Kontor: Book for kunde",
+        office_members: "Kontor: Medlemskaber",
+        office_users: "Kontor: Brugere",
+        office_userPage: "Kontor: Brugerside",
+        office_cranes: "Kontor: Kraner",
+        office_schedule: "Kontor: Ugeskema",
+        office_prices: "Kontor: Priser og regler",
+        office_log: "Kontor: Historik",
+        office_weights: "Kontor: Vægtvalg",
+        office_feeClaims: "Kontor: Betalt kontingent",
+        office_texts: "Kontor: Tekster",
+        office_status: "Kontor: Status",
+        office_payment: "Kontor: Betaling",
+        office_week: "Kontor: Ugeskema",
+        office_claims: "Kontor: Anmodninger",
+      },
+    },
     cranes: {
+      remove: "Fjern",
+      removeTitle: "Fjern {{name}}?",
+      removeText:
+        "Kranen kan ikke længere bookes, og dens åbningstider slettes. Tidligere bookinger bliver i historikken. Det kan ikke fortrydes.",
+      removeBlocked:
+        'Kranen har {{count}} kommende bookinger. Flyt eller aflys dem først. Du kan også trykke "Redigér" og fjerne fluebenet "I brug", så den ikke kan bookes.',
+      removeYes: "Ja, fjern kranen",
       limitWeight: "Op til {{n}} t",
       limitWidth: "max {{n}} m bred",
       limitLength: "max {{n}} m lang",
@@ -738,8 +990,21 @@ export const da: Translations = {
       customerNumber: "Kunde-nr.",
       userId: "Bruger-ID",
       created: "Oprettet",
-      totpOn:
-        "Logger ind med kode fra en app. Har medarbejderen mistet telefonen og sine reservekoder, kan du nulstille det. Så godkendes login på e-mail igen.",
+      loginSecurity: "Login-sikkerhed",
+      totpOn: "Logger ind med adgangskode og en kode fra en godkendelses-app.",
+      totpOff:
+        "Logger ind med adgangskode og godkender hvert login via et link på e-mail. Medarbejderen kan selv slå login med app til under Min konto.",
+      totpResetHint:
+        "Har medarbejderen mistet telefonen og sine reservekoder, så nulstil. Medarbejderen godkender derefter login på e-mail, kan sætte appen op igen og får en e-mail om det.",
+      totpResetDone: "Nulstillet. Medarbejderen har fået en e-mail om det.",
+      totpResetOwnerOnly:
+        "Kun en systemansvarlig kan nulstille login med app for kontoret og systemansvarlige.",
+      roleNeedsCode:
+        "Denne ændring kræver en kode fra din godkendelses-app. Bekræft herunder, og prøv igen.",
+      lastOwner: "Der skal altid være mindst én systemansvarlig.",
+      staffOwnerOnly:
+        "Kun en systemansvarlig kan fjerne en fra kontoret eller en systemansvarlig.",
+      allRoles: "Se alle roller",
       totpReset: "Nulstil login med app",
       totpResetConfirm: "Ja, nulstil",
       idHint:
@@ -804,7 +1069,8 @@ export const da: Translations = {
       roles: {
         CUSTOMER: "Kunde",
         OPERATOR: "Kranfører",
-        ADMIN: "Admin (kontor)",
+        ADMIN: "Kontor",
+        OWNER: "Systemansvarlig",
       },
       allRoles: "Alle roller",
       search: "Søg navn, e-mail, telefon eller kunde-nr.",

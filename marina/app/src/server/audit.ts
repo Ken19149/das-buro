@@ -15,7 +15,8 @@ export function audit(
       | "Block"
       | "MembershipClaim"
       | "Settings"
-      | "Schedule";
+      | "Schedule"
+      | "System";
     entityId: string;
     data?: Prisma.InputJsonValue;
   },

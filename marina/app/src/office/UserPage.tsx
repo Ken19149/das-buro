@@ -1,3 +1,4 @@
+import { Lock } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
@@ -7,6 +8,7 @@ import {
   adminUpdateUser,
   cancelBooking,
   createBoat,
+  getPriceInfo,
   getUserDetail,
   resetTwoFactor,
   updateUserRole,
@@ -36,6 +38,9 @@ import {
 import { cn } from "../client/utils";
 import { fieldErrors, profileSchema } from "../onboarding/schemas";
 import { BoatItem } from "../user/AccountPage";
+import { canResetApp, canSetRole, ROLES } from "../shared/roles";
+import { errorCode, IdentityPanel } from "../system/IdentityPanel";
+import { Link as WaspLink, routes } from "wasp/client/router";
 import type { UserBooking, UserDetail } from "./users";
 
 /**
@@ -94,30 +99,14 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
           <dt className="text-muted-foreground">
             {t("office.userPage.created")}
           </dt>
-          <dd>{new Date(u.createdAt).toLocaleDateString("da-DK")}</dd>
+          <dd>
+            {new Date(u.createdAt).toLocaleDateString("da-DK", {
+              timeZone: "Europe/Copenhagen",
+            })}
+          </dd>
           <dt className="text-muted-foreground">{t("office.users.role")}</dt>
           <dd>
-            {u.deletedAt || me.id === u.id ? (
-              t(`office.users.roles.${u.role}`)
-            ) : (
-              <select
-                aria-label={t("office.users.role")}
-                className="border-input bg-background h-11 rounded-md border px-2 text-base"
-                value={u.role}
-                onChange={(e) =>
-                  updateUserRole({
-                    id: u.id,
-                    role: e.target.value as UserDetail["role"],
-                  })
-                }
-              >
-                {(["CUSTOMER", "OPERATOR", "ADMIN"] as const).map((r) => (
-                  <option key={r} value={r}>
-                    {t(`office.users.roles.${r}`)}
-                  </option>
-                ))}
-              </select>
-            )}
+            <RoleField u={u} me={me} />
           </dd>
           {noShows > 0 && (
             <>
@@ -134,7 +123,9 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
         {u.deletedAt && (
           <p className="bg-muted mt-4 rounded-md p-4 text-lg font-medium">
             {t("office.userPage.removed", {
-              date: new Date(u.deletedAt).toLocaleDateString("da-DK"),
+              date: new Date(u.deletedAt).toLocaleDateString("da-DK", {
+                timeZone: "Europe/Copenhagen",
+              }),
             })}
           </p>
         )}
@@ -142,7 +133,7 @@ function UserView({ u, me }: { u: UserDetail; me: AuthUser }) {
 
       {!u.deletedAt && <DetailsForm u={u} />}
 
-      {!u.deletedAt && u.totpEnabled && <ResetTwoFactor userId={u.id} />}
+      {!u.deletedAt && u.role !== "CUSTOMER" && <LoginSecurity u={u} me={me} />}
 
       {!u.deletedAt && u.role === "CUSTOMER" && (
         <section>
@@ -316,7 +307,9 @@ function StatusText({ b }: { b: UserBooking }) {
             ? t("office.userPage.byStaff", { name: b.cancelledBy })
             : null}
         {b.cancelledAt &&
-          ` · ${new Date(b.cancelledAt).toLocaleDateString("da-DK")}`}
+          ` · ${new Date(b.cancelledAt).toLocaleDateString("da-DK", {
+            timeZone: "Europe/Copenhagen",
+          })}`}
       </div>
     </span>
   );
@@ -481,6 +474,7 @@ function UpcomingBooking({ b }: { b: UserBooking }) {
 
 function DetailsForm({ u }: { u: UserDetail }) {
   const { t } = useTranslation();
+  const { data: priceInfo } = useQuery(getPriceInfo);
   const [editing, setEditing] = useState(false);
   const [f, setF] = useState({
     fullName: u.fullName ?? "",
@@ -596,10 +590,14 @@ function DetailsForm({ u }: { u: UserDetail }) {
               </span>
             )}
           </dd>
-          <dt className="text-muted-foreground">
-            {t("office.userPage.language")}
-          </dt>
-          <dd>{t(`office.userPage.languages.${u.preferredLanguage}`)}</dd>
+          {priceInfo?.englishEnabled && (
+            <>
+              <dt className="text-muted-foreground">
+                {t("office.userPage.language")}
+              </dt>
+              <dd>{t(`office.userPage.languages.${u.preferredLanguage}`)}</dd>
+            </>
+          )}
         </dl>
       </section>
     );
@@ -644,17 +642,19 @@ function DetailsForm({ u }: { u: UserDetail }) {
                 : t("office.userPage.emailInviteNote")}
             </p>
           )}
-        <label className="flex flex-col gap-1 text-lg">
-          <span className="font-medium">{t("office.userPage.language")}</span>
-          <select
-            className="border-input bg-background h-12 rounded-md border px-3 text-lg"
-            value={f.preferredLanguage}
-            onChange={(e) => set("preferredLanguage", e.target.value)}
-          >
-            <option value="da">{t("office.userPage.languages.da")}</option>
-            <option value="en">{t("office.userPage.languages.en")}</option>
-          </select>
-        </label>
+        {priceInfo?.englishEnabled && (
+          <label className="flex flex-col gap-1 text-lg">
+            <span className="font-medium">{t("office.userPage.language")}</span>
+            <select
+              className="border-input bg-background h-12 rounded-md border px-3 text-lg"
+              value={f.preferredLanguage}
+              onChange={(e) => set("preferredLanguage", e.target.value)}
+            >
+              <option value="da">{t("office.userPage.languages.da")}</option>
+              <option value="en">{t("office.userPage.languages.en")}</option>
+            </select>
+          </label>
+        )}
         {errors._ && (
           <p role="alert" className="text-destructive text-lg">
             {t(errors._)}
@@ -733,51 +733,166 @@ function InviteButton({ userId }: { userId: string }) {
   );
 }
 
-/** Staff member lost their phone and recovery codes: back to email approval. */
-function ResetTwoFactor({ userId }: { userId: string }) {
+/** Role: a choice limited to the roles this admin may give, and what it means. */
+function RoleField({ u, me }: { u: UserDetail; me: AuthUser }) {
+  const { t } = useTranslation();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const choices = ROLES.filter((r) => r === u.role || canSetRole(me, u, r));
+  const fixed = !!u.deletedAt || me.id === u.id || choices.length < 2;
+  return (
+    <div className="flex flex-col gap-1">
+      {fixed ? (
+        <span className="font-semibold">
+          {t(`office.users.roles.${u.role}`)}
+        </span>
+      ) : (
+        <select
+          aria-label={t("office.users.role")}
+          className="border-input bg-background h-11 max-w-xs rounded-md border px-2 text-base"
+          value={u.role}
+          disabled={busy}
+          onChange={async (e) => {
+            setError("");
+            setBusy(true);
+            try {
+              await updateUserRole({
+                id: u.id,
+                role: e.target.value as UserDetail["role"],
+              });
+            } catch (err) {
+              const code = errorCode(err);
+              setError(
+                code === "IDENTITY_REQUIRED" || code === "APP_REQUIRED"
+                  ? "office.userPage.roleNeedsCode"
+                  : code === "LAST_OWNER"
+                    ? "office.userPage.lastOwner"
+                    : "common.somethingWentWrong",
+              );
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {choices.map((r) => (
+            <option key={r} value={r}>
+              {t(`office.users.roles.${r}`)}
+              {r === "ADMIN" || r === "OWNER" ? " 🔒" : ""}
+            </option>
+          ))}
+        </select>
+      )}
+      <span className="text-muted-foreground text-base">
+        {t(`office.roles.descriptions.${u.role}`)}{" "}
+        <WaspLink to={routes.AdminRolesRoute.to} className="underline">
+          {t("office.userPage.allRoles")}
+        </WaspLink>
+      </span>
+      {error && (
+        <span role="alert" className="text-destructive text-base font-medium">
+          {t(error)}
+        </span>
+      )}
+      {error === "office.userPage.roleNeedsCode" && <IdentityPanel />}
+    </div>
+  );
+}
+
+/**
+ * Staff: how they log in, and resetting the authenticator app when they have
+ * lost their phone and recovery codes (back to email approval).
+ */
+function LoginSecurity({ u, me }: { u: UserDetail; me: AuthUser }) {
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; key: string } | null>(null);
+  const allowed = me.id !== u.id && canResetApp(me, u);
+  const needsCode = u.role === "ADMIN" || u.role === "OWNER";
   return (
     <section className="max-w-2xl">
       <h2 className="mb-3 text-2xl font-semibold">
-        {t("account.twoFactor.title")}
+        {t("office.userPage.loginSecurity")}
       </h2>
-      <p className="mb-3 text-lg">{t("office.userPage.totpOn")}</p>
-      {confirming ? (
-        <div className="flex flex-wrap gap-3">
-          <Button
-            variant="outline"
-            className="border-destructive text-destructive h-12 border-2 text-base"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await resetTwoFactor({ userId });
-              } finally {
-                setBusy(false);
-                setConfirming(false);
-              }
-            }}
-          >
-            {t("office.userPage.totpResetConfirm")}
-          </Button>
-          <Button
-            variant="ghost"
-            className="h-12 text-base"
-            onClick={() => setConfirming(false)}
-          >
-            {t("common.cancel")}
-          </Button>
-        </div>
-      ) : (
-        <Button
-          variant="outline"
-          className="h-12 text-base"
-          onClick={() => setConfirming(true)}
+      <p className="mb-3 text-lg">
+        {u.totpEnabled
+          ? t("office.userPage.totpOn")
+          : t("office.userPage.totpOff")}
+      </p>
+      {u.totpEnabled && allowed && (
+        <>
+          <p className="text-muted-foreground mb-3 text-base">
+            {t("office.userPage.totpResetHint")}
+          </p>
+          {confirming ? (
+            <div className="flex flex-wrap gap-3">
+              <Button
+                variant="outline"
+                className="border-destructive text-destructive h-12 border-2 text-base"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setMsg(null);
+                  try {
+                    await resetTwoFactor({ userId: u.id });
+                    setMsg({ ok: true, key: "office.userPage.totpResetDone" });
+                  } catch (err) {
+                    const code = errorCode(err);
+                    setMsg({
+                      ok: false,
+                      key:
+                        code === "IDENTITY_REQUIRED" || code === "APP_REQUIRED"
+                          ? "office.userPage.roleNeedsCode"
+                          : "common.somethingWentWrong",
+                    });
+                  } finally {
+                    setBusy(false);
+                    setConfirming(false);
+                  }
+                }}
+              >
+                {t("office.userPage.totpResetConfirm")}
+              </Button>
+              <Button
+                variant="ghost"
+                className="h-12 text-base"
+                onClick={() => setConfirming(false)}
+              >
+                {t("common.cancel")}
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="outline"
+              className="h-12 text-base"
+              onClick={() => setConfirming(true)}
+            >
+              {needsCode && <Lock className="mr-1 size-4" aria-hidden />}
+              {t("office.userPage.totpReset")}
+            </Button>
+          )}
+        </>
+      )}
+      {u.totpEnabled && !allowed && me.id !== u.id && (
+        <p className="text-muted-foreground text-base">
+          {t("office.userPage.totpResetOwnerOnly")}
+        </p>
+      )}
+      {msg && (
+        <p
+          role={msg.ok ? "status" : "alert"}
+          className={cn(
+            "mt-3 text-lg font-medium",
+            msg.ok ? "text-green-800" : "text-destructive",
+          )}
         >
-          {t("office.userPage.totpReset")}
-        </Button>
+          {t(msg.key)}
+        </p>
+      )}
+      {msg?.key === "office.userPage.roleNeedsCode" && (
+        <div className="mt-3">
+          <IdentityPanel />
+        </div>
       )}
     </section>
   );
